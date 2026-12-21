@@ -13,18 +13,18 @@
     "issues": 0,
     "reviews": 0,
     "windowDays": 365,
-    "windowStart": "2025-12-20",
-    "windowEnd": "2026-12-20"
+    "windowStart": "2025-12-21",
+    "windowEnd": "2026-12-21"
   },
   "ranking": {
     "followerWorld": {
-      "position": 298080,
+      "position": 298210,
       "measuredValue": 58,
       "source": "GitHub Search",
       "method": "users with more followers plus one"
     },
     "topProjectWorld": {
-      "position": 5284597,
+      "position": 5287772,
       "measuredValue": 4,
       "repository": "MohammadMoradpoor/MohammadMoradpoor",
       "source": "GitHub Search",
@@ -70,7 +70,7 @@
       "url": "https://github.com/MohammadMoradpoor/MohammadMoradpoor",
       "stars": 4,
       "forks": 0,
-      "updatedAt": "2026-12-19T10:46:34Z",
+      "updatedAt": "2026-12-20T10:50:02Z",
       "createdAt": "2023-06-14T11:50:30Z",
       "languages": [
         {
@@ -455,6 +455,6 @@
     "titlesAndCommitMessagesIncluded": false,
     "policy": "Every contribution row must belong to a repository whose GitHub visibility is PUBLIC."
   },
-  "fingerprint": "510c9cd49c5b184b23b53bb50770915aa8f660fc8f740456d9b66ab9268e130b",
-  "generatedAt": "2026-12-20T10:49:36.844Z"
+  "fingerprint": "49a8f6de2372e80f35851eb3b550c6d42d4eeaf29e4b8c2b8dbbc3b1af81b5e7",
+  "generatedAt": "2026-12-21T12:58:00.018Z"
 }
