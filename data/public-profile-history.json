@@ -1048,5 +1048,26 @@
     "pullRequests": 1,
     "issues": 0,
     "reviews": 0
+  },
+  {
+    "login": "MohammadMoradpoor",
+    "date": "2026-12-23",
+    "builderIndex": 13.5,
+    "followerRank": 298155,
+    "topProjectRank": 5291961,
+    "gitRanksCreatorRank": null,
+    "creatorBenchmarkRanks": {
+      "world": null,
+      "india": null,
+      "usa": null,
+      "uk": null,
+      "china": null
+    },
+    "followers": 58,
+    "ownedStars": 4,
+    "commits": 1,
+    "pullRequests": 1,
+    "issues": 0,
+    "reviews": 0
   }
 ]
