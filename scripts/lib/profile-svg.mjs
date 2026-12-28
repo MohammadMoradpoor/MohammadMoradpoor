@@ -28,7 +28,7 @@ function identity(p, { width, margin: x }, compact, t) {
   const advance = measure(first, size, 'bold', -1.6);
   const gap = compact ? 11 : 14;
   return horizon(compact, t)
-    + `<g aria-label="${escapeXml(p.name)}." data-source="CONFIGURED">`
+    + `<g aria-label="${escapeXml(p.name)}." data-source="CONFIGURED" transform="translate(0 ${compact ? -3 : -6})">`
     + text(x - 2, y, first, size, t.ink, { face: 'bold', tracking: -1.6, max: available })
     + text(x + advance + gap, y, last + '.', size + 4, t.ink,
       { face: 'serif', tracking: -1, max: available - advance - gap, min: 32 })
