@@ -1,470 +1,212 @@
-import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
+import { day, isoDay, snapshotSchema, weekCount, windowDates } from './config.mjs';
 
-import { USER_AGENT } from './config.mjs';
-import { githubApi } from './github-cli.mjs';
-
-const CONTRIBUTIONS_QUERY = `
-  query PublicContributions($login: String!, $from: DateTime!, $to: DateTime!) {
-    user(login: $login) {
-      contributionsCollection(from: $from, to: $to) {
-        commitContributionsByRepository(maxRepositories: 100) {
-          repository { visibility }
-          contributions(first: 1) { totalCount }
-        }
-        pullRequestContributionsByRepository(maxRepositories: 100) {
-          repository { visibility }
-          contributions(first: 1) { totalCount }
-        }
-        issueContributionsByRepository(maxRepositories: 100) {
-          repository { visibility }
-          contributions(first: 1) { totalCount }
-        }
-        pullRequestReviewContributionsByRepository(maxRepositories: 100) {
-          repository { visibility }
-          contributions(first: 1) { totalCount }
-        }
-      }
-    }
+export class GitHubUnavailable extends Error {
+  constructor(reason, optional = false) {
+    super(reason);
+    this.optional = optional;
   }
-`;
-
-const MERGED_PULL_REQUESTS_QUERY = `
-  query MergedPullRequestOrganizations($query: String!, $after: String) {
-    search(query: $query, type: ISSUE, first: 100, after: $after) {
-      issueCount
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        ... on PullRequest {
-          id
-          mergedAt
-          additions
-          deletions
-          repository {
-            nameWithOwner
-            url
-            visibility
-            stargazerCount
-            forkCount
-            primaryLanguage { name color }
-            owner { __typename login avatarUrl url }
-          }
-        }
-      }
-    }
-  }
-`;
-
-const LANGUAGES_QUERY = `
-  query RepositoryLanguages($owner: String!, $name: String!) {
-    repository(owner: $owner, name: $name) {
-      languages(first: 100, orderBy: { field: SIZE, direction: DESC }) {
-        totalSize
-        edges { size node { name color } }
-      }
-    }
-  }
-`;
-
-export function languageShares(languages) {
-  if (!languages?.totalSize) return [];
-  return languages.edges.map(({ size, node }) => ({
-    name: node.name,
-    color: node.color ?? '#777777',
-    percentage: Math.round(size / languages.totalSize * 1000) / 10,
-  }));
 }
 
-export function recentContributionRepositories(nodes, username, limit) {
-  const repositories = new Map();
-  for (const node of [...nodes].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt))) {
-    const repository = node.repository;
-    if (!node.mergedAt
-      || repository?.visibility !== 'PUBLIC'
-      || repository.owner?.login?.toLowerCase() === username.toLowerCase()) continue;
-    if (!repositories.has(repository.nameWithOwner)) repositories.set(repository.nameWithOwner, repository);
-  }
-  return [...repositories.values()].slice(0, limit);
-}
-
-export function summarizeRepositoryContributions(repository, result) {
-  const publicMerged = result.nodes.filter(node => node.id && node.mergedAt
-    && node.repository?.visibility === 'PUBLIC'
-    && node.repository.nameWithOwner === repository.nameWithOwner);
-  const nodes = [...new Map(publicMerged.map(node => [node.id, node])).values()];
-  if (!nodes.length) return null;
-  const complete = nodes.length === result.totalCount;
-  return {
-    nameWithOwner: repository.nameWithOwner,
-    url: repository.url,
-    stars: repository.stargazerCount,
-    forks: repository.forkCount,
-    language: repository.primaryLanguage,
-    scope: 'all-time',
-    mergedPullRequests: result.totalCount,
-    lastMergedAt: nodes.map(node => node.mergedAt).sort().at(-1),
-    additions: complete ? nodes.reduce((total, node) => total + node.additions, 0) : null,
-    deletions: complete ? nodes.reduce((total, node) => total + node.deletions, 0) : null,
-  };
-}
-
-export function resolveGitHubToken(environment = process.env) {
-  const token = environment.GH_TOKEN || environment.GITHUB_TOKEN;
-  if (token) {
-    return token;
-  }
-
+async function githubApi(path) {
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'public-builder-profile' };
+  if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
+  let response;
   try {
-    return execFileSync('gh', ['auth', 'token'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
+    response = await fetch(`https://api.github.com${path}`, { headers, signal: AbortSignal.timeout(30000) });
   } catch {
-    throw new Error('Set GITHUB_TOKEN or authenticate the GitHub CLI before refreshing the profile.');
+    throw new GitHubUnavailable('GitHub connection failed');
   }
+  if (!response.ok) {
+    const status = response.status;
+    const limited = status === 429 || response.headers.get('x-ratelimit-remaining') === '0'
+      || response.headers.has('retry-after');
+    if (limited) throw new GitHubUnavailable('GitHub rate limit reached');
+    if ([401, 403, 404].includes(status) || status >= 500) {
+      throw new GitHubUnavailable(`GitHub returned HTTP ${status}`, [403, 404].includes(status));
+    }
+    throw new Error(`Unexpected GitHub response (HTTP ${status})`);
+  }
+  return response.json();
 }
 
-async function githubRequest(path, token) {
-  return githubApi(path, token);
-}
-
-async function githubGraphql(query, variables, token) {
-  let body;
+// A denied optional metric is unknown across its entire scope. Do not publish a partial sum.
+async function optional(label, request) {
   try {
-    body = await githubApi('graphql', token, { query, variables });
+    return await request();
   } catch (error) {
-    const operation = query.match(/query\s+(\w+)/)?.[1] ?? 'unknown';
-    throw new Error(`${error.message} Operation: ${operation}.`, { cause: error });
-  }
-  if (body.errors?.length) {
-    throw new Error(`GitHub GraphQL error: ${body.errors.map(error => error.message).join('; ')}`);
-  }
-  return body.data;
-}
-
-async function paginate(path, token, maxPages = 10) {
-  const items = [];
-  const separator = path.includes('?') ? '&' : '?';
-
-  for (let page = 1; page <= maxPages; page += 1) {
-    const batch = await githubRequest(`${path}${separator}per_page=100&page=${page}`, token);
-    if (!Array.isArray(batch)) {
-      throw new Error(`Expected a list from ${path.split('?')[0]}`);
-    }
-    items.push(...batch);
-    if (batch.length < 100) {
-      break;
-    }
-  }
-
-  return items;
-}
-
-export function sumPublicContributions(rows = []) {
-  return rows
-    .filter(({ repository }) => repository?.visibility === 'PUBLIC')
-    .reduce((total, { contributions }) => total + contributions.totalCount, 0);
-}
-
-export function aggregateMergedContributionOrganizations(nodes, username, limit, options = {}) {
-  const organizations = new Map();
-  const priority = new Map(
-    (options.priorityLogins ?? []).map((login, index) => [login.toLowerCase(), index]),
-  );
-
-  for (const node of nodes) {
-    const repository = node?.repository;
-    const owner = repository?.owner;
-    if (
-      !node?.mergedAt ||
-      !repository?.nameWithOwner ||
-      repository.visibility !== 'PUBLIC' ||
-      owner?.__typename !== 'Organization' ||
-      owner.login.toLowerCase() === username.toLowerCase()
-    ) {
-      continue;
-    }
-
-    const organization = organizations.get(owner.login) ?? {
-      login: owner.login,
-      url: owner.url,
-      avatarUrl: owner.avatarUrl,
-      mergedPullRequests: 0,
-      repositories: new Map(),
-    };
-    organization.mergedPullRequests += 1;
-    const previous = organization.repositories.get(repository.nameWithOwner);
-    if (!previous || repository.stargazerCount > previous.stars) {
-      organization.repositories.set(repository.nameWithOwner, {
-        nameWithOwner: repository.nameWithOwner,
-        stars: repository.stargazerCount,
-        url: repository.url,
-      });
-    }
-    organizations.set(owner.login, organization);
-  }
-
-  return [...organizations.values()]
-    .map((organization) => {
-      const repositories = [...organization.repositories.values()].sort((a, b) => b.stars - a.stars);
-      const ecosystemStars = repositories.reduce((total, repository) => total + repository.stars, 0);
-      return {
-        login: organization.login,
-        url: organization.url,
-        avatarUrl: organization.avatarUrl,
-        mergedPullRequests: organization.mergedPullRequests,
-        ecosystemStars,
-        repositoryCount: repositories.length,
-        repositories: repositories.slice(0, 3),
-      };
-    })
-    .sort(
-      (a, b) => {
-        const priorityA = priority.get(a.login.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
-        const priorityB = priority.get(b.login.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
-        return (
-          priorityA - priorityB ||
-          b.mergedPullRequests - a.mergedPullRequests ||
-          b.ecosystemStars - a.ecosystemStars ||
-          a.login.localeCompare(b.login)
-        );
-      },
-    )
-    .slice(0, limit);
-}
-
-async function avatarDataUri(url) {
-  if (!url) return null;
-  const separator = url.includes('?') ? '&' : '?';
-  const response = await fetch(`${url}${separator}s=64`, {
-    headers: { Accept: 'image/*', 'User-Agent': USER_AGENT },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) return null;
-  const contentType = response.headers.get('content-type')?.split(';')[0];
-  if (!contentType?.startsWith('image/')) return null;
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > 150_000) return null;
-  return `data:${contentType};base64,${bytes.toString('base64')}`;
-}
-
-function organizationIdentity(organization) {
-  const login = organization.login.toLowerCase();
-  const brand = login.replace(/-(?:hq|experimental)$/, '');
-  if (brand !== login) return `brand:${brand}`;
-  return organization.avatarDataUri ?? organization.avatarUrl?.split('?')[0].toLowerCase() ?? login;
-}
-
-export function composeEcosystemOrganizations(contributed, affiliations, limit) {
-  const marks = [];
-  const identities = new Set();
-
-  for (const organization of [...contributed, ...affiliations]) {
-    const identity = organizationIdentity(organization);
-    if (identities.has(identity)) continue;
-    identities.add(identity);
-    marks.push(organization);
-    if (marks.length === limit) break;
-  }
-
-  return marks;
-}
-
-async function fetchFeaturedAffiliations(config, token) {
-  return Promise.all(
-    (config.featuredAffiliations ?? []).map(async (affiliation) => {
-      const organization = await githubRequest(`/orgs/${encodeURIComponent(affiliation.login)}`, token);
-      return {
-        login: organization.login,
-        displayName: affiliation.label ?? organization.name ?? organization.login,
-        url: organization.html_url,
-        avatarUrl: organization.avatar_url,
-        avatarDataUri: await avatarDataUri(organization.avatar_url),
-        relationship: affiliation.relationship,
-      };
-    }),
-  );
-}
-
-async function searchMergedPullRequests(query, token, maxPages) {
-  const nodes = [];
-  let totalCount = 0;
-  let after = null;
-
-  for (let page = 0; page < maxPages; page += 1) {
-    const data = await githubGraphql(
-      MERGED_PULL_REQUESTS_QUERY,
-      { query, after },
-      token,
-    );
-    totalCount = data.search.issueCount;
-    nodes.push(...data.search.nodes.filter(Boolean));
-    if (!data.search.pageInfo.hasNextPage) break;
-    after = data.search.pageInfo.endCursor;
-  }
-
-  return { nodes, totalCount };
-}
-
-async function fetchPublicContributionDetails(config, token) {
-  const priorityLogins = config.contributedOrganizationPriority ?? [];
-  const globalQuery = `is:pr is:merged is:public author:${config.username} -user:${config.username} sort:updated-desc`;
-  const targetedQueries = priorityLogins.map(
-    (login) => `is:pr is:merged is:public author:${config.username} org:${login} archived:false sort:updated-desc`,
-  );
-  const searches = await Promise.all([
-    searchMergedPullRequests(globalQuery, token, config.mergedPullRequestSearchPages ?? 10),
-    ...targetedQueries.map((query) =>
-      searchMergedPullRequests(
-        query,
-        token,
-        config.contributedOrganizationPrioritySearchPages ?? 2,
-      ),
-    ),
-  ]);
-  const nodes = [...new Map(
-    searches
-      .flatMap(search => search.nodes)
-      .filter(Boolean)
-      .map((node) => [node.id ?? `${node.repository?.nameWithOwner}:${node.mergedAt}`, node]),
-  ).values()];
-
-  const organizations = aggregateMergedContributionOrganizations(
-    nodes,
-    config.username,
-    Number.MAX_SAFE_INTEGER,
-    {
-      priorityLogins,
-    },
-  );
-  const selected = organizations.slice(0, config.contributedOrganizations ?? 7);
-  const [contributed, affiliations] = await Promise.all([
-    Promise.all(
-      selected.map(async (organization) => ({
-        ...organization,
-        relationship: 'merged-public-prs',
-        avatarDataUri: await avatarDataUri(organization.avatarUrl),
-      })),
-    ),
-    fetchFeaturedAffiliations(config, token),
-  ]);
-  const contributionNames = config.featuredContributionRepositories
-    ?? recentContributionRepositories(nodes, config.username, config.recentContributionRepositories).map(repository => repository.nameWithOwner);
-  const recentContributions = await Promise.all(contributionNames.slice(0, config.recentContributionRepositories).map(async nameWithOwner => {
-    const query = `is:pr is:merged is:public author:${config.username} repo:${nameWithOwner} sort:updated-desc`;
-    const result = await searchMergedPullRequests(query, token, 10);
-    const [repository] = recentContributionRepositories(result.nodes, config.username, 1);
-    return repository ? summarizeRepositoryContributions(repository, result) : null;
-  }));
-  return {
-    ecosystemOrganizations: composeEcosystemOrganizations(contributed, affiliations, config.contributedOrganizations ?? 7),
-    recentContributions: recentContributions.filter(Boolean).sort((a, b) => Date.parse(b.lastMergedAt) - Date.parse(a.lastMergedAt)),
-  };
-}
-
-async function searchPosition(query, token) {
-  try {
-    const result = await githubRequest(`/search/${query.type}?q=${encodeURIComponent(query.value)}&per_page=1`, token);
-    return result.incomplete_results || !Number.isFinite(result.total_count) ? null : result.total_count + 1;
-  } catch {
+    if (!(error instanceof GitHubUnavailable && error.optional)) throw error;
+    console.warn(`${label} unavailable. ${error.message}.`);
     return null;
   }
 }
 
-function isoDate(date) {
-  return date.toISOString().slice(0, 10);
+async function pages(api, path, field = null, key = 'id') {
+  const items = new Map();
+  let expected;
+  for (let page = 1; page <= 10; page++) {
+    const result = await api(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    const rows = field ? result[field] : result;
+    if (!Array.isArray(rows)) throw new Error('Missing GitHub response rows');
+    if (field) {
+      if (!Number.isSafeInteger(result.total_count) || result.total_count < 0) throw new Error('Missing GitHub total');
+      expected ??= result.total_count;
+      if (result.total_count !== expected || expected > 1000 ||
+        (field === 'items' && result.incomplete_results !== false)) break;
+    }
+    for (const row of rows) {
+      if (!row[key]) throw new Error('Missing GitHub result identifier');
+      items.set(row[key], row);
+    }
+    if (expected === items.size || (!field && rows.length < 100)) return [...items.values()];
+    if (rows.length < 100) break;
+  }
+  throw new GitHubUnavailable('Incomplete GitHub pagination or search');
 }
 
-export async function fetchPublicGitHubProfile(config, token, now = new Date()) {
-  const windowStart = new Date(now.getTime() - config.activityWindowDays * 24 * 60 * 60 * 1000);
-  const [profile, repositories, contributionData, contributionDetails] = await Promise.all([
-    githubRequest(`/users/${encodeURIComponent(config.username)}`, token),
-    paginate(`/users/${encodeURIComponent(config.username)}/repos?type=owner&sort=updated&direction=desc`, token),
-    githubGraphql(
-      CONTRIBUTIONS_QUERY,
-      {
-        login: config.username,
-        from: windowStart.toISOString(),
-        to: now.toISOString(),
-      },
-      token,
-    ),
-    fetchPublicContributionDetails(config, token),
-  ]);
+const isPublic = repo => repo?.visibility === 'public' && repo.private === false;
+const sameLogin = (a, b) => a?.toLowerCase() === b.toLowerCase();
+const prRepo = hit => hit.repository_url?.match(/^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)$/)?.[1];
 
-  if (!contributionData.user) {
-    throw new Error(`GitHub user ${config.username} was not found.`);
+// An incomplete Actions row cannot be treated as an inactive definition,
+// an unfinished run or a failure. Preserve the last complete observation.
+function actionField(row, key) {
+  if (typeof row[key] !== 'string' || !row[key].trim()) {
+    throw new GitHubUnavailable(`Missing GitHub Actions ${key}`);
+  }
+  return row[key];
+}
+
+export async function collectGitHub(username, now = new Date(), api = githubApi) {
+  const { start, cutoff, from, through } = windowDates(now);
+  const range = `${from}..${through}`;
+  const account = await api(`/users/${username}`);
+  if (!sameLogin(account.login, username)) throw new Error('Unexpected GitHub account');
+
+  const visibility = new Map();
+  const repositories = [];
+  const owned = await pages(api, `/users/${username}/repos?type=owner`, null, 'full_name');
+  for (const repo of owned) {
+    if (!sameLogin(repo.owner?.login, username)) continue;
+    visibility.set(repo.full_name, isPublic(repo));
+    if (!isPublic(repo) || repo.fork !== false || repo.archived !== false) continue;
+    if (!/^[\w.-]+$/.test(repo.name) || repo.full_name !== account.login + '/' + repo.name) {
+      throw new Error('Unexpected GitHub repository');
+    }
+    const base = `/repos/${repo.full_name}`;
+    const sizes = await api(base + '/languages');
+    if (!sizes || typeof sizes !== 'object' || Array.isArray(sizes)
+      || Object.values(sizes).some(n => !Number.isSafeInteger(n) || n < 0)) throw new Error('Invalid GitHub language sizes');
+    const workflows = await optional('Workflow definitions', () => pages(api, base + '/actions/workflows', 'workflows'));
+    repositories.push({
+      name: repo.name,
+      languages: Object.keys(sizes).filter(l => sizes[l] > 0).sort(),
+      topics: [...repo.topics].sort(),
+      workflows: workflows ? workflows.filter(w => actionField(w, 'state') === 'active').length : null,
+    });
+  }
+  repositories.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+
+  // Search can omit visibility, so recheck the repository before counting any event.
+  async function publicRepo(fullName) {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(fullName ?? '')) return false;
+    if (!visibility.has(fullName)) {
+      const repo = await api(`/repos/${fullName}`);
+      visibility.set(fullName, repo.full_name === fullName && isPublic(repo));
+    }
+    return visibility.get(fullName);
   }
 
-  const originalRepositories = repositories.filter((repository) => !repository.private && !repository.fork && !repository.archived);
-  const selectedRepositories = [...originalRepositories]
-    .sort(
-      (a, b) =>
-        b.stargazers_count - a.stargazers_count ||
-        Date.parse(b.pushed_at ?? b.updated_at) - Date.parse(a.pushed_at ?? a.updated_at),
-    )
-    .slice(0, config.topRepositories);
-  const topRepositories = await Promise.all(selectedRepositories.map(async repository => {
-    const data = await githubGraphql(LANGUAGES_QUERY, { owner: config.username, name: repository.name }, token);
-    return {
-      name: repository.name,
-      nameWithOwner: repository.full_name,
-      url: repository.html_url,
-      stars: repository.stargazers_count,
-      forks: repository.forks_count,
-      updatedAt: repository.pushed_at ?? repository.updated_at,
-      createdAt: repository.created_at,
-      languages: languageShares(data.repository?.languages),
-    };
+  const weeks = Array.from({ length: weekCount }, (_, i) => ({
+    start: isoDay(start + i * 7 * day), commits: 0, pullRequests: 0, reviews: 0,
+    activeDays: 0, releases: 0, runs: 0,
   }));
+  const active = weeks.map(() => new Set());
+  function record(key, timestamp) {
+    const ms = Date.parse(timestamp);
+    if (!Number.isFinite(ms)) throw new Error('Invalid GitHub event timestamp');
+    if (ms < start || ms >= cutoff) return false;
+    const i = Math.floor((ms - start) / (7 * day));
+    weeks[i][key]++;
+    if (['commits', 'pullRequests', 'reviews'].includes(key)) active[i].add(isoDay(ms));
+    return true;
+  }
+  const search = (type, q) => pages(api, `/search/${type}?q=${encodeURIComponent(q)}`, 'items', type === 'commits' ? 'sha' : 'id');
+  const commits = await search('commits', `is:public author:${username} author-date:${range}`);
+  for (const hit of commits) {
+    if (!sameLogin(hit.author?.login, username) || hit.repository?.private !== false) continue;
+    if (await publicRepo(hit.repository.full_name)) record('commits', hit.commit.author.date);
+  }
+  const prs = await search('issues', `is:pr is:public author:${username} created:${range}`);
+  for (const hit of prs) {
+    if (!sameLogin(hit.user?.login, username) || !hit.pull_request) continue;
+    if (await publicRepo(prRepo(hit))) record('pullRequests', hit.created_at);
+  }
 
-  const contributions = contributionData.user.contributionsCollection;
-  const followerPosition = await searchPosition(
-    { type: 'users', value: `type:user followers:>${profile.followers}` },
-    token,
-  );
-  const topProjectPosition = topRepositories[0]
-    ? await searchPosition(
-        { type: 'repositories', value: `is:public fork:false stars:>${topRepositories[0].stars}` },
-        token,
-      )
-    : null;
+  // A search hit is a PR, not a review. Inspect actual submissions, including
+  // reviews on older PRs updated after the start of the observation window.
+  const reviews = await optional('Reviews', async () => {
+    const hits = await search('issues', `is:pr is:public reviewed-by:${username} updated:>=${from}`);
+    for (const hit of hits) {
+      const repo = prRepo(hit);
+      if (!hit.pull_request || !await publicRepo(repo)) continue;
+      if (!Number.isSafeInteger(hit.number)) throw new Error('Invalid GitHub pull number');
+      const rows = await pages(api, `/repos/${repo}/pulls/${hit.number}/reviews`);
+      for (const review of rows) {
+        if (sameLogin(review.user?.login, username) && review.state !== 'PENDING') record('reviews', review.submitted_at);
+      }
+    }
+    return true;
+  });
 
-  return {
-    profile: {
-      login: profile.login,
-      name: typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim() : profile.login,
-      followers: profile.followers,
-      originalRepositoryCount: originalRepositories.length,
-    },
-    metrics: {
-      ownedStars: originalRepositories.reduce((total, repository) => total + repository.stargazers_count, 0),
-      commits: sumPublicContributions(contributions.commitContributionsByRepository),
-      pullRequests: sumPublicContributions(contributions.pullRequestContributionsByRepository),
-      issues: sumPublicContributions(contributions.issueContributionsByRepository),
-      reviews: sumPublicContributions(contributions.pullRequestReviewContributionsByRepository),
-      windowDays: config.activityWindowDays,
-      windowStart: isoDate(windowStart),
-      windowEnd: isoDate(now),
-    },
-    ranking: {
-      followerWorld: {
-        position: followerPosition,
-        measuredValue: profile.followers,
-        source: 'GitHub Search',
-        method: 'users with more followers plus one',
-      },
-      topProjectWorld: {
-        position: topProjectPosition,
-        measuredValue: topRepositories[0]?.stars ?? 0,
-        repository: topRepositories[0]?.nameWithOwner ?? null,
-        source: 'GitHub Search',
-        method: 'repositories with more stars plus one',
-      },
-    },
-    topRepositories,
-    ...contributionDetails,
-    tagline: config.tagline ?? '',
-    roles: Array.isArray(config.roles) ? config.roles : [],
-    techStack: Array.isArray(config.techStack) ? config.techStack : [],
-  };
+  const releases = await optional('Releases', async () => {
+    for (const repo of repositories) {
+      const rows = await pages(api, `/repos/${account.login}/${repo.name}/releases`);
+      for (const row of rows) if (row.draft === false) record('releases', row.published_at);
+    }
+    return true;
+  });
+  const health = await optional('Workflow runs', async () => {
+    const totals = { completed: 0, passed: 0, profileRuns: 0 };
+    for (const repo of repositories) {
+      const rows = await pages(api, `/repos/${account.login}/${repo.name}/actions/runs?created=${range}`, 'workflow_runs');
+      for (const row of rows) {
+        if (!record('runs', row.created_at)) continue;
+        if (sameLogin(repo.name, username)) totals.profileRuns++;
+        if (actionField(row, 'status') === 'completed') {
+          totals.completed++;
+          if (actionField(row, 'conclusion') === 'success') totals.passed++;
+        }
+      }
+    }
+    return totals;
+  });
+  weeks.forEach((week, i) => {
+    week.activeDays = reviews ? active[i].size : null;
+    if (!reviews) week.reviews = null;
+    if (!releases) week.releases = null;
+    if (!health) week.runs = null;
+  });
+  return snapshotSchema.parse({
+    source: 'GITHUB_API', login: account.login, generatedAt: now.toISOString(), repositories, weeks, health,
+  });
+}
+
+export function retainUnchanged(previous, current) {
+  const cached = snapshotSchema.safeParse(previous);
+  if (cached.success && isDeepStrictEqual({ ...current, generatedAt: cached.data.generatedAt }, cached.data)) {
+    return cached.data;
+  }
+  return current;
+}
+
+export async function refreshSnapshot(username, stored, collect = collectGitHub) {
+  try {
+    return retainUnchanged(stored, await collect(username));
+  } catch (error) {
+    const cached = snapshotSchema.safeParse(stored);
+    if (!(error instanceof GitHubUnavailable) || !cached.success || !sameLogin(cached.data.login, username)) throw error;
+    console.warn(`::warning::${error.message}. Keeping snapshot from ${cached.data.generatedAt}.`);
+    return cached.data;
+  }
 }

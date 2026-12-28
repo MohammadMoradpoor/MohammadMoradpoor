@@ -1,101 +1,63 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { combine, profileSchema, readCard, readProfile, snapshotSchema } from '../scripts/lib/config.mjs';
 
-import { calculateBuilderIndex, finalizeSnapshot, logarithmicScore } from '../scripts/lib/model.mjs';
+const profile = await readProfile();
+const { github } = await readCard();
 
-const rawSnapshot = {
-  profile: {
-    login: 'fixtureuser',
-    name: 'Ada Lovelace',
-    followers: 6000,
-    originalRepositoryCount: 100,
-  },
-  metrics: {
-    ownedStars: 95000,
-    commits: 600,
-    pullRequests: 150,
-    issues: 80,
-    reviews: 200,
-    windowDays: 365,
-  },
-  ranking: {
-    followerWorld: { position: 700 },
-    topProjectWorld: { position: 120 },
-  },
-  topRepositories: [],
-};
-
-test('logarithmic scoring is bounded and monotonic', () => {
-  assert.equal(logarithmicScore(0, 100), 0);
-  assert.ok(logarithmicScore(50, 100) < logarithmicScore(100, 100));
-  assert.equal(logarithmicScore(1000, 100), 100);
-});
-
-test('Builder Index is transparent, bounded, and does not invent a global rank', () => {
-  const index = calculateBuilderIndex(rawSnapshot);
-
-  assert.ok(index.score > 0 && index.score <= 100);
-  assert.equal(index.globalRank, null);
-  assert.equal(index.model.version, '1.0.0');
-  assert.deepEqual(Object.keys(index.values), [
-    'creation',
-    'shipping',
-    'collaboration',
-    'maintenance',
-    'community',
-  ]);
-});
-
-test('unchanged public data preserves its generation timestamp', () => {
-  const first = finalizeSnapshot(rawSnapshot, null, new Date('2026-08-24T10:00:00Z'));
-  const second = finalizeSnapshot(rawSnapshot, first, new Date('2026-08-24T11:00:00Z'));
-
-  assert.equal(second.fingerprint, first.fingerprint);
-  assert.equal(second.generatedAt, first.generatedAt);
-});
-
-test('creator measurement timestamps are retained without changing the content fingerprint', () => {
-  const creator = {
-    position: 80, rankedProfiles: '1.6M', topPercent: .01, monthlyChange: 14,
-    stars: 103211, status: 'fresh', source: 'https://gitranks.com/profile/fixtureuser/ranks',
-    measuredAt: '2026-09-25T13:00:00Z',
-  };
-  const raw = { ...rawSnapshot, ranking: { ...rawSnapshot.ranking, gitRanksCreator: creator } };
-  const first = finalizeSnapshot(raw, null, new Date('2026-09-25T13:00:00Z'));
-  const refreshedCreator = { ...creator, measuredAt: '2026-09-25T13:30:00Z' };
-  const refreshed = { ...raw, ranking: { ...raw.ranking, gitRanksCreator: refreshedCreator } };
-  const before = structuredClone(refreshed);
-  const second = finalizeSnapshot(refreshed, first, new Date('2026-09-25T13:30:00Z'));
-
-  assert.equal(second.fingerprint, first.fingerprint);
-  assert.equal(second.generatedAt, first.generatedAt);
-  assert.deepEqual(second.ranking.gitRanksCreator, refreshedCreator);
-  assert.deepEqual(refreshed, before);
-  assert.deepEqual(first.ranking.gitRanksCreator, creator);
-
-  for (const change of [
-    { position: 79 }, { rankedProfiles: '1.7M' }, { topPercent: .02 }, { monthlyChange: 15 },
-    { stars: 103212 }, { status: 'cached' }, { source: 'https://gitranks.com/new-source' },
+test('the private configuration cannot claim GitHub verification', () => {
+  for (const mutate of [
+    p => { p.source = 'VERIFIED'; },
+    p => { p.projects[0].source = 'VERIFIED'; },
+    p => { p.projects[1].stars = 123; },
+    p => { p.projects[2].repository = 'private/repo'; },
+    p => { p.radar = [{ score: 50 }]; },
+    p => { p.projects[0].evidence = [Infinity]; },
+    p => { p.projects[1].evidence = ['agent-routing', 'agent-routing']; },
+    p => { p.projects[2].evidence = ['unverified']; },
+    p => { p.projects.reverse(); },
+    p => { p.github = github; },
+    p => { p.projects[1].commit = '2026-02-30T00:00:00Z'; },
   ]) {
-    const changed = finalizeSnapshot({ ...raw, ranking: { ...raw.ranking, gitRanksCreator: { ...creator, ...change } } }, first);
-    assert.notEqual(changed.fingerprint, first.fingerprint);
+    const copy = structuredClone(profile);
+    mutate(copy);
+    assert.throws(() => profileSchema.parse(copy));
   }
-  const otherMeasurement = finalizeSnapshot({ ...raw, measuredAt: creator.measuredAt }, first);
-  assert.notEqual(otherMeasurement.fingerprint, first.fingerprint);
 });
 
-test('country measurement dates do not cause content changes but ranks and cached scores do', () => {
-  const benchmark = { status: 'fresh', measuredAt: '2026-09-25T00:00:00Z', measuredValue: 95000, positions: { india: { label: 'India', position: 1 } } };
-  const raw = { ...rawSnapshot, ranking: { ...rawSnapshot.ranking, creatorBenchmarks: benchmark } };
-  const first = finalizeSnapshot(raw, null);
-  const refreshed = { ...benchmark, measuredAt: '2026-09-26T00:00:00Z' };
-  const second = finalizeSnapshot({ ...raw, ranking: { ...raw.ranking, creatorBenchmarks: refreshed } }, first);
-  assert.equal(first.fingerprint, second.fingerprint);
-  assert.equal(first.generatedAt, second.generatedAt);
-  assert.deepEqual(second.ranking.creatorBenchmarks, refreshed);
-  assert.equal(benchmark.measuredAt, '2026-09-25T00:00:00Z');
-  for (const change of [{ status: 'cached' }, { measuredValue: 98000 }, { positions: { india: { label: 'India', position: 2 } } }]) {
-    const changed = finalizeSnapshot({ ...raw, ranking: { ...raw.ranking, creatorBenchmarks: { ...benchmark, ...change } } }, first);
-    assert.notEqual(changed.fingerprint, first.fingerprint);
+test('shares must be positive unique tenths totaling exactly 100%', () => {
+  for (const [a, b] of [[0, 100], [1, 99.1], [99.9, 0.2], [99.95, .05], [NaN, 10], [-1, 101], ['50', 50]]) {
+    const copy = structuredClone(profile);
+    copy.projects[1].languages = [{ name: 'Python', percentage: a }, { name: 'Go', percentage: b }];
+    assert.throws(() => profileSchema.parse(copy));
   }
+  const copy = structuredClone(profile);
+  copy.projects[1].languages[0].name = copy.projects[1].languages[1].name;
+  assert.throws(() => profileSchema.parse(copy), /Duplicate language/);
+});
+
+test('invalid metrics, extra fields, mismatched accounts and discontinuous weeks fail validation', () => {
+  assert.throws(() => combine(profile, { ...github, login: 'foreign' }), /does not match/);
+  for (const change of [
+    { source: 'CONFIGURED' }, { repositories: -1 }, { languages: 2.1 }, { health: { completed: 0, passed: 1, profileRuns: 0 } },
+    { generatedAt: '2026-13-01T12:00:00Z' }, { projects: [] }, { weeks: github.weeks.slice(1) },
+    { weeks: github.weeks.toReversed() },
+    ...[{ commits: -1 }, { activeDays: 8 }, { runs: NaN }, { pullRequests: .5 }].map(patch =>
+      ({ weeks: [{ ...github.weeks[0], ...patch }, ...github.weeks.slice(1)] })),
+  ]) {
+    assert.throws(() => snapshotSchema.parse({ ...github, ...change }));
+  }
+});
+
+test('API headlines reject overrides and curated headlines require dated, attributed weekly counts', () => {
+  const curated = {
+    source: 'CONFIGURED', metric: 'Events', weekly: Array(12).fill(1), through: '2026-10-01', provenance: 'Test log',
+  };
+  for (const headline of [
+    { source: 'GITHUB_API', metric: 'stars' },
+    { source: 'GITHUB_API', metric: 'runs', weekly: curated.weekly },
+    { ...curated, total: 100 }, { ...curated, delta: 20 }, { ...curated, through: '2026-02-29' },
+    { ...curated, provenance: '' }, { ...curated, weekly: Array(11).fill(0) },
+    ...[null, 0.1, -1, '1', Infinity].map(n => ({ ...curated, weekly: Array(12).fill(n) })),
+  ]) assert.throws(() => profileSchema.parse({ ...profile, headline }));
 });

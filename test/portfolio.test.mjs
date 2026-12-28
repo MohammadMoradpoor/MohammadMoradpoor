@@ -1,166 +1,188 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { finalizeSnapshot } from '../scripts/lib/model.mjs';
-import { portfolioProjectsFor, publicCodeFor, validatePortfolioProjects, validatePresentation } from '../scripts/lib/presentation.mjs';
-import { renderProfileSvg } from '../scripts/lib/profile-svg.mjs';
-import { renderPublicBuilderSvg } from '../scripts/lib/svg.mjs';
-import { renderPublicWorkSvg } from '../scripts/lib/work-svg.mjs';
+import { curve, headlineSeries, languageSummary, radar, sparkline, summarize } from '../scripts/lib/charts.mjs';
+import { readCard, profileSchema } from '../scripts/lib/config.mjs';
+import { publicActivity, renderProfileSvg } from '../scripts/lib/profile-svg.mjs';
+import { THEMES } from '../scripts/lib/theme.mjs';
+import { deriveRadar, scoreCoverage } from '../scripts/lib/radar.mjs';
 
-const presentation = JSON.parse(await readFile(new URL('../config/presentation.json', import.meta.url), 'utf8'));
-const portfolio = JSON.parse(await readFile(new URL('../config/portfolio-projects.json', import.meta.url), 'utf8'));
-const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+const { github, ...profile } = await readCard();
+const card = { ...profile, github };
 
-function snapshot(overrides = {}) {
-  return finalizeSnapshot({
-    profile: { login: 'MohammadMoradpoor', name: 'Mohammad Moradpoor', followers: 59, originalRepositoryCount: 4 },
-    metrics: { ownedStars: 4, commits: 0, pullRequests: 0, issues: 0, reviews: 0, windowDays: 365 },
-    ranking: {
-      followerWorld: { position: 291127 },
-      topProjectWorld: { position: 5161200 },
-      gitRanksCreator: { status: 'unavailable' },
-      creatorBenchmarks: { status: 'unavailable', positions: {} },
-    },
-    topRepositories: [
-      { name: 'nexus-ai', nameWithOwner: 'MohammadMoradpoor/nexus-ai', stars: 20, forks: 3, updatedAt: '2026-03-11T00:00:00Z' },
-      { name: 'ClinMira-AI', nameWithOwner: 'MohammadMoradpoor/ClinMira-AI', stars: 9, forks: 1, updatedAt: '2026-06-08T00:00:00Z' },
-      { name: 'medical-ai-analyzer', nameWithOwner: 'MohammadMoradpoor/medical-ai-analyzer', stars: 0, forks: 0 },
-    ],
-    recentContributions: [],
-    ecosystemOrganizations: [],
-    techStack: ['Python', 'TypeScript', 'FastAPI', 'SQL', 'Temporal'],
-    tagline: 'Building agentic LLM systems and ML backends.',
-    roles: ['AI Software Engineer', 'Applied AI', 'LLM Systems', 'ML Engineering'],
-    presentation,
-    portfolioProjects: portfolio.projects,
-    publicCode: portfolio.publicCode,
-    ...overrides,
-  }, null, new Date('2026-11-01T17:27:35Z'));
-}
-
-test('curated private projects stay in editorial order and exclude removed repositories', () => {
-  const projects = validatePortfolioProjects(portfolio).projects;
-  assert.deepEqual(projects.map((project) => project.name), ['Matruno', 'VoiceOps AI', 'DocIntel AI']);
-  assert.equal(projects[0].latest, true);
-  assert.equal(projects[0].publicWebsite, 'https://www.matruno.com/');
-  assert.deepEqual(projects.map((project) => project.diagram), ['none', 'none', 'none']);
-  assert.ok(projects.every((project) => project.visibility === 'private' && project.repository == null));
-  assert.deepEqual(portfolioProjectsFor(snapshot({
-    portfolioProjects: [
-      { ...portfolio.projects[2], priority: 1, name: 'ClinMira-AI', id: 'clinmira' },
-      portfolio.projects[0],
-      { name: 'nexus-ai', id: 'nexus-ai', summary: 'no', diagram: 'routing', priority: 0 },
-    ],
-  })).map((project) => project.name), ['Matruno']);
-  assert.throws(() => validatePortfolioProjects({
-    projects: [{ ...portfolio.projects[0], name: 'ClinMira-AI', id: 'clinmira' }, portfolio.projects[1], portfolio.projects[2]],
-  }));
+test('language shares preserve tenths and the sparkline includes every observation', () => {
+  const small = [{ name: 'Go', percentage: 99.9 }, { name: 'Shell', percentage: .1 }];
+  for (const languages of [...profile.projects.map(p => p.languages), small]) {
+    const labels = languageSummary(languages);
+    const tenths = [...labels.matchAll(/([\d.]+)%/g)].reduce((n, m) => n + Number(m[1]) * 10, 0);
+    assert.equal(tenths, 1000);
+    const graph = sparkline(languages, 94, THEMES.dark);
+    assert.equal(graph.match(/<circle/g).length, languages.length);
+    for (const lang of languages) assert.ok(graph.includes(lang.name + ' ' + lang.percentage.toFixed(1) + '%'));
+  }
+  assert.equal(languageSummary(small), 'Go 99.9% · Shell 0.1%');
 });
 
-test('portfolio render uses the radar and compact rows without architecture diagrams', () => {
-  const data = snapshot();
-  assert.deepEqual(presentation.radar.axes.map((axis) => axis.label), [
-    'AGENT SYSTEMS', 'WORKFLOWS', 'BACKEND', 'VOICE AI', 'IDP',
-  ]);
-  assert.ok(presentation.radar.axes.every((axis) => axis.emphasis > 0.7 && axis.emphasis < 1));
-  assert.throws(() => validatePresentation({
-    ...presentation,
-    radar: { ...presentation.radar, axes: presentation.radar.axes.map((axis, index) => (index === 0 ? { ...axis, emphasis: 1 } : axis)) },
-  }));
-  for (const compact of [false, true]) {
-    const svg = renderProfileSvg(data, [], { compact, theme: compact ? 'dark' : 'light' });
-    assert.match(svg, new RegExp(`width="${compact ? 600 : 1200}"`));
-    assert.match(svg, /data-chart="radar" data-axes="5" data-mode="editorial-focus" data-quantitative="false" data-emphasis="0\.8600,0\.8400,0\.7800,0\.8200,0\.8300"/);
-    assert.match(svg, /data-wave-samples="80"/);
-    assert.match(svg, new RegExp(`data-wave-scale="${compact ? 0.36 : 0.95}"`));
-    assert.match(svg, /FIG_002 \/ ENGINEERING FOCUS/);
-    assert.match(svg, />AGENT SYSTEMS</);
-    assert.match(svg, />VOICE AI</);
-    assert.match(svg, />IDP</);
-    assert.doesNotMatch(svg, /DOCUMENTED PROJECT COVERAGE|REALTIME/);
-    assert.equal((svg.match(new RegExp('>AGENTS<', 'g')) ?? []).length, 0);
-    assert.equal((svg.match(/data-row="repository"/g) ?? []).length, 3);
-    assert.equal((svg.match(/data-row="highlight"/g) ?? []).length, 3);
-    assert.equal((svg.match(/data-row="tech-stack"/g) ?? []).length, 1);
-    assert.equal((svg.match(/height="44"/g) ?? []).length, 5);
-    assert.match(svg, /FIG_004 \/ TECH STACK/);
-    assert.ok(svg.indexOf('FIG_004 / TECH STACK') < svg.indexOf('FIG_005 / SELECTED PROJECTS'));
-    assert.ok(svg.indexOf('FIG_005 / SELECTED PROJECTS') < svg.indexOf('FIG_006 / ENGINEERING HIGHLIGHTS') || !compact);
-    const names = [...svg.matchAll(/aria-label="(MATRUNO|VOICEOPS AI|DOCINTEL AI|Python|TypeScript|FastAPI|SQL|Temporal)"/g)].map((match) => match[1]);
-    assert.deepEqual(names.slice(0, 5), ['Python', 'TypeScript', 'FastAPI', 'SQL', 'Temporal']);
-    assert.match(svg, /MULTI-AGENT SYSTEMS/);
-    assert.match(svg, /SOFTWARE ARCHITECTURE/);
-    assert.match(svg, /LLM INTEGRATION/);
-    assert.match(svg, /REAL-TIME SYSTEMS/);
-    assert.match(svg, /DURABLE WORKFLOW EXECUTION/);
-    assert.match(svg, /VOICE AGENT HANDOFF/);
-    assert.match(svg, /ORCHESTRATED IDP/);
-    assert.doesNotMatch(svg, /DIRECTOR-ACTOR|DESIGN SYSTEMS|LLM APPLICATION ENGINEERING|BACKEND SYSTEM DESIGN/);
-    assert.match(svg, /data-rule="hero-capabilities"/);
-    assert.match(svg, /data-rule="capabilities-toolchain"/);
-    assert.match(svg, /data-rule="toolchain-stack"/);
-    assert.match(svg, /data-rule="stack-projects"/);
-    assert.deepEqual([...svg.matchAll(/data-tool="([^"]+)"/g)].map((match) => match[1]), [
-      'linux', 'aws', 'cloud', 'deployment', 'docker', 'kubernetes', 'mcp',
-    ]);
-    assert.ok(svg.indexOf('data-row="toolchain"') < svg.indexOf('FIG_004 / TECH STACK'));
-    assert.deepEqual(names.slice(5, 8), ['MATRUNO', 'VOICEOPS AI', 'DOCINTEL AI']);
-    assert.match(svg, /LATEST · GOVERNED AI WORKFLOWS/);
-    assert.match(svg, /DURABLE WORKFLOW EXECUTION/);
-    assert.doesNotMatch(svg, /SELECTED CONTRIBUTIONS|MERGED PR|PRIVATE CODEBASE/);
-    if (!compact) {
-      assert.match(svg, /y="252" class="label"[^>]*>FIG_005 \/ SELECTED PROJECTS/);
-      assert.match(svg, /y="252" class="label"[^>]*>FIG_006 \/ ENGINEERING HIGHLIGHTS/);
-      assert.match(svg, /d="M600 248V900"/);
-      const frames = [...svg.matchAll(/data-frame-y="([\d.]+)" data-frame-size="([\d.]+)"/g)];
-      assert.equal(frames.length, 7);
-      assert.ok(frames.every((frame) => frame[1] === '31' && frame[2] === '42'));
-      assert.ok(Number(svg.match(/data-rule="capabilities-toolchain"[^>]*y1="([\d.]+)"|y1="([\d.]+)"[^>]*data-rule="capabilities-toolchain"/).find((value, index) => index > 0 && value) ) < 31);
-      assert.equal((svg.match(/data-x="40" data-width="520"/g) ?? []).length, 3);
-      assert.equal((svg.match(/data-x="640" data-width="520"/g) ?? []).length, 3);
-    } else {
-      assert.doesNotMatch(svg, /M600 /);
+test('Go may be configured in any private mix and is never inferred from the stack', () => {
+  const p = structuredClone(profile);
+  const languages = [
+    { name: 'Python', percentage: 55.5 }, { name: 'TypeScript', percentage: 31.5 },
+    { name: 'Go', percentage: 12.8 }, { name: 'Shell', percentage: .1 }, { name: 'CSS', percentage: .1 },
+  ];
+  p.projects[0].languages = languages;
+  for (const compact of [true, false]) {
+    const svg = renderProfileSvg({ ...profileSchema.parse(p), github }, { compact });
+    assert.ok(svg.includes('aria-label="' + languageSummary(languages) + '"'));
+    for (const label of ['Go 12.8%', 'Other 0.2%', 'TypeScript 31.5%', 'Python 55.5%']) {
+      assert.ok(svg.includes(label));
     }
-    assert.match(svg, /Python 60\.6%/);
-    assert.match(svg, /TypeScript 37\.6%/);
-    assert.match(svg, /Python 99\.1%/);
-    assert.match(svg, /Python 99\.6%/);
-    assert.match(svg, /Commit 25 Oct 2026/);
-    assert.doesNotMatch(svg, /Pushed /);
-    assert.equal((svg.match(/class="private-mark"/g) ?? []).length, 3);
-    const privateX = [...svg.matchAll(/<text x="([\d.]+)" y="[\d.]+" class="private-mark"/g)].map((match) => Number(match[1]));
-    assert.equal(privateX.length, 3);
-    assert.ok(privateX[0] < privateX[1] && privateX[1] === privateX[2]);
-    assert.equal((svg.match(/height="9"/g) ?? []).length, compact ? 8 : 8);
-    assert.doesNotMatch(svg, /PRIVATE CODEBASE|>DOCUMENTS</);
-    assert.doesNotMatch(svg, /data-diagram|ENGINEERING SYSTEMS|ENGINEERING STACK|LANGUAGES|BUILDER INDEX|GITRANKS|WORLD FOLLOWER RANK|CREATION|SHIPPING|\/100/);
-    assert.doesNotMatch(svg, /ClinMira|nexus-ai|aria-label="#291,127"|STARS|FORKS|Pushed /);
-    assert.ok(svg.indexOf('MATRUNO') < svg.indexOf('VOICEOPS AI') && svg.indexOf('VOICEOPS AI') < svg.indexOf('DOCINTEL AI'));
-    const chipYs = [...svg.matchAll(/data-row="tech-stack">([\s\S]*?)<\/g>/g)][0][1].match(/<rect[^>]*y="([\d.]+)"/g);
-    assert.equal(new Set(chipYs).size, 1);
+  }
+  const oneLanguage = [{ name: 'Python', percentage: 100 }];
+  p.projects.forEach(project => { project.languages = oneLanguage; });
+  assert.doesNotMatch(renderProfileSvg({ ...p, github }), /Go [0-9.]+%|Other /);
+});
+
+test('radar clamps evidence coverage and rejects invalid math or malformed axes', () => {
+  assert.equal(scoreCoverage(-1, 5), 0);
+  assert.equal(scoreCoverage(7, 5), 100);
+  assert.equal(scoreCoverage(3, 5), 60);
+  for (const args of [[NaN, 5], [1, 0], [1, Infinity]]) assert.throws(() => scoreCoverage(...args), /Invalid radar/);
+  const axes = deriveRadar(card);
+  for (const score of [NaN, Infinity, -5, 102]) {
+    assert.throws(() => radar([{ ...axes[0], score }, ...axes.slice(1)], 544, THEMES.dark), /Invalid radar/);
+  }
+  assert.throws(() => radar(axes.slice(1), 544, THEMES.dark), /Invalid radar/);
+});
+
+test('each evidence group counts only once and the profile repository cannot inflate coverage', () => {
+  const projects = [{ name: 'Test', evidence: ['multi-agent', 'agent-handoff'] }];
+  const product = { name: 'App', languages: ['TypeScript', 'Dockerfile'], topics: ['multi-agent', 'llm', 'llms'], workflows: 1 };
+  const repositories = [product, { ...product, name: 'App2' }, { ...product, name: 'fixture', topics: ['ocr', 'twilio', 'fastapi'] }];
+  const axes = deriveRadar({ projects, github: { login: 'Fixture', repositories } });
+  assert.deepEqual(axes.map(a => a.score), [40, 0, 0, 20, 60]);
+  assert.deepEqual(axes[0].matches[1], { key: 'multi-agent', GITHUB_API: ['App', 'App2'], CONFIGURED: ['Test'] });
+  const blank = deriveRadar({ projects: [], github: { login: 'Fixture', repositories: [] } });
+  assert.ok(blank.every(a => a.score === 0));
+  assert.doesNotMatch(radar(blank, 544, THEMES.dark), /NaN|Infinity/);
+});
+
+test('five computed radii have accessible source details in SVG', () => {
+  const axes = deriveRadar(card);
+  const markup = radar(axes, 340, THEMES.dark);
+  const polygons = Array.from(markup.matchAll(/<polygon points="([^"]+)"/g),
+    m => m[1].split(' ').map(pair => pair.split(',').map(Number)));
+  assert.equal(polygons.length, 6);
+  for (const points of polygons) assert.equal(points.length, 5);
+  polygons.at(-1).forEach(([x, y], i) => {
+    const ratio = Math.hypot(x - 170, y - 116) / 72;
+    assert.ok(Math.abs(ratio - axes[i].score / 100) < .00001);
+  });
+  assert.equal((markup.match(/<title>/g) ?? []).length, 5);
+  assert.equal((markup.match(/data-score="/g) ?? []).length, 5);
+  assert.ok(markup.includes('GITHUB_API CONFIGURED'));
+});
+
+test('telemetry computes the total, recent delta and dates from a single series', () => {
+  const weekly = [9, 9, 9, 9, 1, 1, 1, 1, 0, 1, 1, 0];
+  assert.deepEqual(summarize(weekly), { total: 42, delta: -2 });
+  const headline = { source: 'CONFIGURED', metric: 'Test events', weekly, through: '2024-02-29', provenance: 'Fixture log' };
+  const data = { ...profileSchema.parse({ ...profile, headline }), github };
+  const series = headlineSeries(data);
+  assert.deepEqual([series.from, series.through], ['2023-12-08', '2024-02-29']);
+  for (const compact of [false, true]) {
+    const svg = renderProfileSvg(data, { compact });
+    for (const label of ['42', '−2', 'Test events · Curated · 12 weeks', 'Fixture log']) {
+      assert.ok(svg.includes('aria-label="' + label + '"'));
+    }
+    assert.equal(svg.match(/ this week · /g).length, 12);
+    assert.match(svg, /08 Dec 2023 – 14 Dec 2023 UTC · 9 this week · 9 cumulative/);
+    assert.match(svg, /23 Feb 2024 – 29 Feb 2024 UTC · 0 this week · 42 cumulative/);
+  }
+  const commits = headlineSeries({ github, headline: { source: 'GITHUB_API', metric: 'commits' } });
+  assert.deepEqual(commits.values, github.weeks.map(w => w.commits));
+  assert.deepEqual(headlineSeries({ github, headline: { source: 'GITHUB_API', metric: 'runs' } }).values,
+    github.weeks.map(w => w.runs));
+});
+
+test('long provenance fits with large totals and deltas in both layouts', () => {
+  for (const n of [284500, Number.MAX_SAFE_INTEGER]) {
+    const headline = {
+      source: 'CONFIGURED', metric: 'Test events', through: '2024-02-29',
+      provenance: 'Fixture event log for the combined test workflow executions',
+      weekly: [...Array(11).fill(0), n],
+    };
+    const fixture = { ...profileSchema.parse({ ...profile, headline }), github };
+    for (const compact of [false, true]) {
+      const svg = renderProfileSvg(fixture, { compact });
+      assert.ok(svg.includes('data-octicon="pulse"'));
+      assert.ok(svg.includes('aria-label="' + headline.provenance + '"'));
+      assert.ok(svg.includes('aria-label="+' + n.toLocaleString('en-US') + '"'));
+    }
   }
 });
 
-test('GitHub repository order cannot promote excluded projects', () => {
-  const svg = renderPublicWorkSvg(snapshot(), []);
-  assert.doesNotMatch(svg, /ClinMira|nexus-ai/);
-  assert.doesNotMatch(svg, /ClinMira|nexus-ai/);
-  assert.equal(publicCodeFor(snapshot({ publicCode: [{ name: 'nexus-ai', url: 'https://github.com/MohammadMoradpoor/nexus-ai', note: 'no' }] })).length, 0);
+test('workflow inventory has a snapshot date distinct from the complete event window', () => {
+  const rows = publicActivity({ ...github, generatedAt: '2024-03-01T00:00:00Z' });
+  for (const [shape, , , scope] of rows) {
+    assert.ok(scope.includes(shape === 'workflow' ? 'at refresh · 01 Mar 2024 UTC' : '08 Dec 2023 – 29 Feb 2024 UTC'), scope);
+  }
 });
 
-test('README links Matruno and does not link removed projects', () => {
-  assert.match(readme, /https:\/\/www\.matruno\.com\//);
-  assert.doesNotMatch(readme, /medical-ai-analyzer/);
-  assert.doesNotMatch(readme, /ClinMira-AI|nexus-ai|example\.com/);
-  assert.equal(validatePresentation(presentation).heroHeading, 'PRODUCTION SYSTEMS');
-  assert.equal(validatePresentation(presentation).heroSupport, 'Turning intelligent models into reliable software.');
+test('cumulative cubic control points stay between observations including plateaus', () => {
+  const { d, points } = curve([0, 0, 1, 8, 8, 8, 20], 600, 100, 20);
+  assert.deepEqual(points.map(p => p[1]), [100, 100, 95, 60, 60, 60, 0]);
+  d.split('C').slice(1).forEach((c, i) => {
+    const [x1, y1, x2, y2, x, y] = c.split(' ').map(Number);
+    const [startX, startY] = points[i];
+    assert.ok(startX < x1 && x1 < x2 && x2 < x);
+    assert.ok(startY >= y1 && y1 >= y2 && y2 >= y);
+  });
 });
 
-test('rendering does not alter stored public metrics', () => {
-  const data = snapshot();
-  const before = data.metrics.ownedStars;
-  renderPublicBuilderSvg(data, []);
-  assert.equal(data.metrics.ownedStars, before);
-  assert.equal(data.ranking.followerWorld.position, 291127);
+test('unavailable, empty and low public activity remain distinct', () => {
+  const data = structuredClone(card);
+  data.headline = { source: 'GITHUB_API', metric: 'runs' };
+  data.github.weeks = data.github.weeks.map(({ start }) => ({
+    start, commits: 0, pullRequests: 0, reviews: null, activeDays: null, releases: 0, runs: null,
+  }));
+  data.github.health = null;
+  data.github.repositories = [{ name: 'app', languages: [], topics: [], workflows: null }];
+  assert.deepEqual(publicActivity(data.github).map(row => row[2]), [0, 0, null, null]);
+  const missing = renderProfileSvg(data);
+  assert.equal(missing.match(/data-octicon="question"/g)?.length, 2);
+  assert.ok(missing.includes('data-octicon="triangle-circle"'));
+  assert.match(missing, /Workflow run history unavailable/);
+  assert.doesNotMatch(missing, /data-chart="cumulative"|NaN|undefined|Infinity/);
+  data.github.weeks.forEach(w => { w.runs = 0; });
+  data.github.health = { completed: 0, passed: 0, profileRuns: 0 };
+  data.github.repositories = [];
+  const empty = renderProfileSvg(data);
+  assert.deepEqual(publicActivity(data.github).map(row => row[2]), [0, 0, 0, '–']);
+  assert.match(empty, /No change/);
+  assert.ok(empty.includes('data-octicon="dash"'));
+  assert.doesNotMatch(empty, /aria-label="0\/0"|NaN|undefined|Infinity|Profile repository only/);
+  assert.deepEqual(curve([0, 0, 0], 100, 80, 0).points, [[0, 80], [50, 80], [100, 80]]);
+  data.github.weeks.at(-1).runs = 1;
+  data.github.health.completed = 1;
+  assert.ok(renderProfileSvg(data).includes('data-octicon="x-circle"'));
+  data.github.health.passed = 1;
+  assert.ok(renderProfileSvg(data).includes('data-octicon="check-circle"'));
+  assert.match(renderProfileSvg(data), /aria-label="\+1"/);
+  assert.match(headlineSeries(data).detail, /0 on the profile repo/);
+  data.github.health.profileRuns = 1;
+  assert.match(headlineSeries(data).detail, /Profile repository only/);
+});
+
+test('large counts fit both layouts without mutating inputs', () => {
+  const data = structuredClone(card);
+  data.github.weeks = data.github.weeks.map((w, i) => ({ ...w, commits: i === 11 ? 1000 : 0, runs: 200 }));
+  data.github.repositories = [{ name: 'W'.repeat(100), topics: [], languages: [], workflows: 123 }];
+  data.github.health = { completed: 2400, passed: 2399, profileRuns: 0 };
+  const before = structuredClone(data);
+  for (const compact of [false, true]) {
+    const svg = renderProfileSvg(data, { compact });
+    assert.ok(svg.includes('aria-label="1000"'));
+    assert.ok(svg.includes('aria-label="2399/2400"'));
+  }
+  assert.deepEqual(data, before);
 });

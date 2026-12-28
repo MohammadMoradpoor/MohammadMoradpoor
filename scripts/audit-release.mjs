@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { readCard } from './lib/config.mjs';
 
 const root = new URL('..', import.meta.url);
 const rootPath = root.pathname;
@@ -24,12 +25,16 @@ async function walk(directory, files = []) {
 const required = [
   'README.md',
   'package.json',
-  'config/profile.json',
-  'config/presentation.json',
-  'config/portfolio-projects.json',
+  'data/profile.telemetry.json',
+  'data/public-profile.json',
+  'assets/toolchain/README.md',
+  'assets/toolchain/SHA256SUMS',
+  'assets/toolchain/octicons/LICENSE',
   '.github/workflows/update-public-profile.yml',
   'assets/public-builder-profile.png',
+  'assets/public-builder-profile.svg',
   'assets/public-builder-profile-dark.png',
+  'assets/public-builder-profile-dark.svg',
   'assets/public-builder-profile-mobile.png',
   'assets/public-builder-profile-mobile-dark.png',
 ];
@@ -41,18 +46,9 @@ for (const file of required) {
   }
 }
 
-const profile = JSON.parse(await readFile(new URL('config/profile.json', root), 'utf8'));
-const presentation = JSON.parse(await readFile(new URL('config/presentation.json', root), 'utf8'));
-const portfolio = JSON.parse(await readFile(new URL('config/portfolio-projects.json', root), 'utf8'));
+const profile = await readCard();
 const workflow = await readFile(new URL('.github/workflows/update-public-profile.yml', root), 'utf8');
 if (profile.username !== 'MohammadMoradpoor') fail('Profile username is not the configured account.');
-if (JSON.stringify(profile.techStack) !== JSON.stringify(['Python', 'TypeScript', 'FastAPI', 'SQL', 'Temporal'])) {
-  fail('Tech stack order is not Python, TypeScript, FastAPI, SQL, Temporal.');
-}
-const toolIds = (presentation.toolchain?.items ?? []).map((item) => item.id).join(',');
-if (toolIds !== 'linux,aws,cloud,deployment,docker,kubernetes,mcp') fail('Toolchain order is incorrect.');
-const projectNames = (portfolio.projects ?? []).map((project) => project.name).join(',');
-if (projectNames !== 'Matruno,VoiceOps AI,DocIntel AI') fail('Featured project order is incorrect.');
 if (!workflow.includes("github.repository == 'MohammadMoradpoor/MohammadMoradpoor'")) {
   fail('Update workflow is not limited to the profile repository.');
 }

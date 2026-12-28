@@ -1,163 +1,125 @@
-export const USER_AGENT = 'public-builder-profile';
+import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
+import { evidenceNames } from './radar.mjs';
 
-const USERNAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
-const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+const label = length => z.string().min(1).max(length)
+  .refine(s => s === s.trim() && !/[\p{Cc}\p{Cf}]/u.test(s), 'Expected trimmed text without controls')
+  .refine(s => !/\S+@\S+\.\S+/.test(s), 'Do not publish email addresses');
+const login = z.string().regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/);
+const unique = items => new Set(items.map(s => s.toLowerCase())).size === items.length;
+const tools = names => z.array(z.enum(names)).length(names.length).refine(unique, 'Duplicate tool');
+const count = z.int().nonnegative();
+export const weekCount = 12;
 
-function fail(field, message) {
-  throw new Error(`${field} ${message}`);
+// Public totals and changes always come from a single API series. A private
+// headline needs its own complete, attributed observation window.
+const headline = z.discriminatedUnion('source', [
+  z.strictObject({ source: z.literal('GITHUB_API'), metric: z.enum(['runs', 'commits']) }),
+  z.strictObject({
+    source: z.literal('CONFIGURED'),
+    metric: label(30),
+    provenance: label(60),
+    through: z.iso.date(),
+    weekly: z.array(count).length(weekCount)
+      .refine(values => Number.isSafeInteger(values.reduce((a, b) => a + b, 0)), 'Unsafe headline total'),
+  }),
+]);
+
+const languages = z.array(z.strictObject({
+  name: z.enum(['Python', 'TypeScript', 'Go', 'Shell', 'Dockerfile', 'CSS', 'JavaScript', 'HTML']),
+  percentage: z.number().positive().max(100).refine(n => Number.isInteger(n * 10), 'Use tenths of a percent'),
+})).min(1).refine(list => unique(list.map(x => x.name)), 'Duplicate language')
+  .refine(list => list.reduce((sum, x) => sum + x.percentage * 10, 0) === 1000, 'Shares must total exactly 100%');
+
+const project = name => z.strictObject({
+  name: z.literal(name),
+  source: z.literal('CONFIGURED'),
+  visibility: z.literal('PRIVATE'),
+  commit: z.iso.datetime(),
+  focus: label(50),
+  languages,
+  evidence: z.array(z.enum(evidenceNames)).refine(unique, 'Duplicate evidence'),
+  architecture: z.strictObject({
+    title: label(32),
+    runtime: label(32),
+    summary: label(140),
+  }),
+});
+
+export const profileSchema = z.strictObject({
+  source: z.literal('CONFIGURED'),
+  username: login,
+  name: label(50),
+  positioning: label(80),
+  headline,
+  stack: z.strictObject({
+    primary: tools(['Python', 'Go', 'TypeScript', 'Temporal', 'MCP']),
+    ai: tools(['PyTorch', 'LiveKit', 'LangChain', 'Qdrant']),
+    infrastructure: tools(['Linux', 'AWS', 'Docker', 'Kubernetes']),
+  }).refine(stack => unique(Object.values(stack).flat()), 'Each tool must appear only once'),
+  projects: z.tuple([project('Matruno'), project('VoiceOps AI'), project('DocIntel AI')]),
+});
+
+/** @typedef {z.infer<typeof profileSchema>} Profile */
+
+export const day = 86_400_000;
+export const isoDay = at => new Date(at).toISOString().slice(0, 10);
+export function windowDates(at) {
+  const cutoff = Date.parse(isoDay(at));
+  const start = cutoff - weekCount * 7 * day;
+  return { start, cutoff, from: isoDay(start), through: isoDay(cutoff - day) };
 }
 
-function assertPlain(value, field, maxLength) {
-  if (typeof value !== 'string' || value.trim() === '') fail(field, 'must be a non-empty string.');
-  if (value !== value.trim()) fail(field, 'must not include surrounding whitespace.');
-  if (/[\u0000-\u001F\u007F]/.test(value)) fail(field, 'must not include control characters.');
-  if (value.length > maxLength) fail(field, `must be at most ${maxLength} characters.`);
-  if (EMAIL.test(value)) fail(field, 'must not include an email address.');
+const repo = z.strictObject({
+  name: z.string().regex(/^[\w.-]+$/),
+  languages: z.array(label(80)).refine(unique),
+  topics: z.array(label(80)).refine(unique),
+  workflows: count.nullable(),
+});
+const week = z.strictObject({
+  start: z.iso.date(), commits: count, pullRequests: count, reviews: count.nullable(),
+  activeDays: count.max(7).nullable(), releases: count.nullable(), runs: count.nullable(),
+}).refine(w => w.reviews === null ? w.activeDays === null :
+  w.activeDays !== null && w.activeDays <= w.commits + w.pullRequests + w.reviews
+    && (w.activeDays > 0) === (w.commits + w.pullRequests + w.reviews > 0), 'Inconsistent active days');
+const health = z.strictObject({
+  completed: count, passed: count, profileRuns: count,
+}).refine(h => h.passed <= h.completed, 'More passes than completed workflow runs');
+
+export const snapshotSchema = z.strictObject({
+  source: z.literal('GITHUB_API'),
+  login,
+  generatedAt: z.iso.datetime(),
+  repositories: z.array(repo).refine(rows => unique(rows.map(r => r.name)), 'Duplicate repository'),
+  weeks: z.array(week).length(weekCount),
+  health: health.nullable(),
+}).refine(s => Number.isFinite(Date.parse(s.generatedAt)) && s.weeks.every((w, i) =>
+  w.start === isoDay(windowDates(s.generatedAt).start + i * 7 * day)), 'Expected 12 consecutive complete UTC weeks')
+  .refine(s => ['reviews', 'releases', 'runs'].every(key =>
+    s.weeks.every(w => (w[key] === null) === (s.weeks[0][key] === null))), 'Incomplete series')
+  .refine(s => {
+    if (s.health === null) return s.weeks.every(w => w.runs === null);
+    const runs = s.weeks.reduce((n, w) => n + w.runs, 0);
+    return s.weeks.every(w => w.runs !== null) && s.health.completed <= runs && s.health.profileRuns <= runs;
+  }, 'Workflow health does not match run counts');
+
+/** @typedef {z.infer<typeof snapshotSchema>} Snapshot */
+
+export function combine(profile, snapshot) {
+  const curated = profileSchema.parse(profile);
+  const github = snapshotSchema.parse(snapshot);
+  if (github.login.toLowerCase() !== curated.username.toLowerCase()) {
+    throw new Error('GitHub snapshot does not match the configured account');
+  }
+  return { ...curated, github };
 }
 
-function assertUsername(value, field) {
-  assertPlain(value, field, 39);
-  if (!USERNAME.test(value)) fail(field, 'must be a GitHub username.');
+export const snapshotFile = new URL('../../data/public-profile.json', import.meta.url);
+export async function readProfile() {
+  const file = new URL('../../data/profile.telemetry.json', import.meta.url);
+  return profileSchema.parse(JSON.parse(await readFile(file, 'utf8')));
 }
 
-function assertInteger(value, field, min, max, required = true) {
-  if (value === undefined) {
-    if (required) fail(field, 'is required.');
-    return;
-  }
-  if (!Number.isInteger(value) || value < min || value > max) {
-    fail(field, `must be an integer from ${min} to ${max}.`);
-  }
-}
-
-function assertStringList(value, field, maxItems, maxLength) {
-  if (value === undefined) return;
-  if (!Array.isArray(value)) fail(field, 'must be an array.');
-  if (value.length > maxItems) fail(field, `must contain at most ${maxItems} items.`);
-  const seen = new Set();
-  for (const item of value) {
-    assertPlain(item, field, maxLength);
-    const key = item.toLowerCase();
-    if (seen.has(key)) fail(field, 'contains a duplicate value.');
-    seen.add(key);
-  }
-}
-
-function assertRepositoryList(value, field, maxItems) {
-  if (value === undefined) return;
-  if (!Array.isArray(value)) fail(field, 'must be an array.');
-  if (value.length > maxItems) fail(field, `must contain at most ${maxItems} items.`);
-  const seen = new Set();
-  for (const item of value) {
-    assertPlain(item, field, 120);
-    if (!REPOSITORY.test(item)) fail(field, 'must use owner/repository identifiers.');
-    const key = item.toLowerCase();
-    if (seen.has(key)) fail(field, 'contains a duplicate repository.');
-    seen.add(key);
-  }
-}
-
-function assertHttpsUrl(value, field) {
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    fail(field, 'must be an https URL.');
-  }
-  if (url.protocol !== 'https:') fail(field, 'must be an https URL.');
-}
-
-export function validateProfileConfig(config) {
-  if (!config || typeof config !== 'object' || Array.isArray(config)) {
-    throw new Error('Profile configuration must be an object.');
-  }
-
-  assertUsername(config.username, 'username');
-  if (config.tagline !== undefined) assertPlain(config.tagline, 'tagline', 120);
-  assertStringList(config.roles, 'roles', 4, 40);
-  assertStringList(config.techStack, 'techStack', 8, 24);
-  assertInteger(config.activityWindowDays, 'activityWindowDays', 1, 3650);
-  assertInteger(config.topRepositories, 'topRepositories', 0, 5);
-  assertInteger(config.contributedOrganizations, 'contributedOrganizations', 0, 7);
-  assertInteger(config.recentContributionRepositories, 'recentContributionRepositories', 0, 5);
-  assertInteger(config.mergedPullRequestSearchPages, 'mergedPullRequestSearchPages', 1, 10, false);
-  assertInteger(
-    config.contributedOrganizationPrioritySearchPages,
-    'contributedOrganizationPrioritySearchPages',
-    1,
-    10,
-    false,
-  );
-  assertStringList(config.contributedOrganizationPriority, 'contributedOrganizationPriority', 10, 39);
-  for (const login of config.contributedOrganizationPriority ?? []) assertUsername(login, 'contributedOrganizationPriority');
-  assertRepositoryList(config.featuredContributionRepositories, 'featuredContributionRepositories', 5);
-
-  if (config.featuredAffiliations !== undefined) {
-    if (!Array.isArray(config.featuredAffiliations)) fail('featuredAffiliations', 'must be an array.');
-    if (config.featuredAffiliations.length > 7) fail('featuredAffiliations', 'must contain at most 7 items.');
-    for (const affiliation of config.featuredAffiliations) {
-      if (!affiliation || typeof affiliation !== 'object' || Array.isArray(affiliation)) {
-        fail('featuredAffiliations', 'must contain organization objects.');
-      }
-      assertUsername(affiliation.login, 'featuredAffiliations.login');
-      assertPlain(affiliation.label, 'featuredAffiliations.label', 40);
-      assertPlain(affiliation.relationship, 'featuredAffiliations.relationship', 80);
-    }
-  }
-
-  if (config.creatorBenchmarkCountries === undefined || !Array.isArray(config.creatorBenchmarkCountries)) {
-    fail('creatorBenchmarkCountries', 'must be an array.');
-  }
-  if (config.creatorBenchmarkCountries.length > 4) fail('creatorBenchmarkCountries', 'must contain at most 4 countries.');
-  const countryKeys = new Set();
-  for (const country of config.creatorBenchmarkCountries) {
-    if (!country || typeof country !== 'object' || Array.isArray(country)) {
-      fail('creatorBenchmarkCountries', 'must contain country objects.');
-    }
-    assertPlain(country.key, 'creatorBenchmarkCountries.key', 40);
-    assertPlain(country.label, 'creatorBenchmarkCountries.label', 40);
-    assertPlain(country.path, 'creatorBenchmarkCountries.path', 80);
-    const key = country.key.toLowerCase();
-    if (key === 'world' || countryKeys.has(key)) fail('creatorBenchmarkCountries', 'contains a duplicate key.');
-    countryKeys.add(key);
-  }
-
-  if (config.links !== undefined) {
-    if (!Array.isArray(config.links)) fail('links', 'must be an array.');
-    if (config.links.length > 4) fail('links', 'must contain at most 4 items.');
-    const seen = new Set();
-    for (const link of config.links) {
-      if (!link || typeof link !== 'object' || Array.isArray(link)) fail('links', 'must contain link objects.');
-      assertPlain(link.label, 'links.label', 24);
-      assertPlain(link.url, 'links.url', 200);
-      assertHttpsUrl(link.url, 'links.url');
-      const key = link.url.toLowerCase();
-      if (seen.has(key)) fail('links', 'contains a duplicate URL.');
-      seen.add(key);
-    }
-  }
-
-  return config;
-}
-
-export function snapshotOwnedBy(snapshot, username) {
-  const login = snapshot?.profile?.login;
-  return typeof login === 'string'
-    && typeof username === 'string'
-    && login.toLowerCase() === username.toLowerCase();
-}
-
-export function personalizeSnapshot(snapshot, config) {
-  if (!snapshotOwnedBy(snapshot, config.username)) {
-    throw new Error(
-      `Snapshot login "${snapshot?.profile?.login ?? ''}" does not match configured username "${config.username}".`,
-    );
-  }
-  return {
-    ...snapshot,
-    tagline: config.tagline ?? snapshot.tagline ?? '',
-    roles: config.roles ?? snapshot.roles ?? [],
-    techStack: config.techStack ?? snapshot.techStack ?? [],
-  };
+export async function readCard() {
+  return combine(await readProfile(), JSON.parse(await readFile(snapshotFile, 'utf8')));
 }

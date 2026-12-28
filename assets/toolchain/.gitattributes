@@ -1,0 +1,4 @@
+# Preserve the verified upstream bytes even on autocrlf checkouts.
+*.svg -text
+*.txt -text
+LICENSE -text

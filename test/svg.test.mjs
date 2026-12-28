@@ -1,191 +1,219 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
-
-import { finalizeSnapshot } from '../scripts/lib/model.mjs';
-import { escapeXml, renderPublicBuilderSvg as renderBuilder } from '../scripts/lib/svg.mjs';
-import { renderPublicWorkSvg as renderWork } from '../scripts/lib/work-svg.mjs';
-import { renderProfileSvg as renderProfile } from '../scripts/lib/profile-svg.mjs';
+import { Resvg } from '@resvg/resvg-js';
+import { rasterize } from '../scripts/lib/assets.mjs';
+import { readCard } from '../scripts/lib/config.mjs';
+import { renderProfileSvg } from '../scripts/lib/profile-svg.mjs';
+import { measure } from '../scripts/lib/svg.mjs';
+import { checkSvg, textBounds } from '../scripts/lib/bounds.mjs';
 import { THEMES } from '../scripts/lib/theme.mjs';
 
-function renderPublicBuilderSvg(snapshot, history = [], options = {}) {
-  return renderBuilder(snapshot, history, { mode: 'metrics', ...options });
-}
+const card = await readCard();
 
-function renderPublicWorkSvg(snapshot, options = {}) {
-  return renderWork(snapshot, { mode: 'metrics', ...options });
-}
-
-function renderProfileSvg(snapshot, history = [], options = {}) {
-  return renderProfile(snapshot, history, { mode: 'metrics', ...options });
-}
-
-const snapshot = finalizeSnapshot(
-  {
-    profile: {
-      login: 'fixtureuser',
-      name: 'Ada <Lovelace>',
-      followers: 5958,
-      originalRepositoryCount: 104,
-    },
-    metrics: {
-      ownedStars: 95016,
-      commits: 420,
-      pullRequests: 92,
-      issues: 31,
-      reviews: 118,
-      windowDays: 365,
-    },
-    ranking: {
-      followerWorld: { position: 730 },
-      topProjectWorld: { position: 110 },
-    },
-    topRepositories: [
-      {
-        name: 'ai-engineering-from-scratch',
-        stars: 48052,
-        language: 'Python',
-      },
-    ],
-    ecosystemOrganizations: [
-      { login: 'iii-hq', mergedPullRequests: 36, relationship: 'merged-public-prs' },
-    ],
-  },
-  null,
-  new Date('2026-08-24T12:00:00Z'),
-);
-
-test('XML text is escaped', () => {
-  assert.equal(escapeXml('<private & hidden>'), '&lt;private &amp; hidden&gt;');
-});
-
-test('SVG renders public signals without invalid numeric values', () => {
-  const svg = renderPublicBuilderSvg(snapshot, [
-    { date: '2026-08-23', builderIndex: snapshot.builderIndex.score - 1 },
-    { date: '2026-08-24', builderIndex: snapshot.builderIndex.score },
-  ]);
-
-  assert.match(svg, /^<svg/);
-  assert.match(svg, /PUBLIC DATA ONLY/);
-  assert.match(svg, /ECOSYSTEM REACH/);
-  assert.match(svg, /Ada &lt;Lovelace&gt;/);
-  assert.doesNotMatch(svg, /iii-hq\/workers|TOP PUBLIC WORK|RECENT PUBLIC ACTIVITY/);
-  assert.doesNotMatch(svg, /undefined|NaN|<private/);
-});
-
-test('cached creator ranks show their own date and growth uses a previous day', () => {
-  const cached = {
-    ...snapshot,
-    ranking: {
-      ...snapshot.ranking,
-      gitRanksCreator: { status: 'cached', measuredAt: '2026-08-01T00:00:00Z', position: 80, stars: 103211, topPercent: .01, rankedProfiles: '1.6M', monthlyChange: 14 },
-    },
-  };
-  for (const compact of [false, true]) {
-    const svg = renderPublicBuilderSvg(cached, [
-      { login: 'fixtureuser', date: '2026-08-23', ownedStars: 94016, followers: 5800 },
-      { login: 'fixtureuser', date: '2026-08-24', ownedStars: 95016, followers: 5958 },
-    ], { compact });
-    assert.match(svg, /CACHED · 01 Aug 2026/);
-    assert.match(svg, /\+1,000 since 23 Aug/);
-    assert.doesNotMatch(svg, /LIVE|undefined|NaN/);
+test('the local artwork inventory matches the verified files and checksums', () => {
+  const base = new URL('../assets/toolchain/', import.meta.url);
+  const hashes = readFileSync(new URL('SHA256SUMS', base), 'utf8');
+  const entries = hashes.trim().split(/\r?\n/).map(row => row.split('  '));
+  const artwork = readdirSync(base, { recursive: true })
+    .filter(file => /\.(svg|png|jpe?g|webp)$/i.test(file)).map(file => file.replaceAll('\\', '/'));
+  assert.deepEqual(artwork.sort(), entries.map(([, file]) => file).filter(file => file.endsWith('.svg')).sort());
+  for (const [expected, file] of entries) {
+    const bytes = readFileSync(new URL(file, base));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, file);
   }
 });
 
-test('work panels handle missing language and contribution data without invalid output', () => {
-  for (const compact of [false, true]) {
-    const svg = renderPublicWorkSvg({ ...snapshot, techStack: ['Python', 'Rust'] }, { compact });
-    assert.match(svg, /TECH STACK/);
-    assert.match(svg, /No language breakdown reported/);
-    assert.match(svg, /No public merged contributions found/);
-    assert.doesNotMatch(svg, /undefined|NaN/);
-  }
-});
-
-test('contribution panels identify all-time merged counts and PR diff totals', () => {
-  for (const compact of [false, true]) {
-    const svg = renderPublicWorkSvg({
-      ...snapshot,
-      recentContributions: [{
-        nameWithOwner: 'public/repo', scope: 'all-time', mergedPullRequests: 206,
-        additions: 1234, deletions: 56, stars: 100, forks: 10,
-        lastMergedAt: '2026-09-04T00:00:00Z',
-      }],
-    }, { compact });
-    assert.match(svg, /206 MERGED PRs \/ ALL TIME/);
-    assert.match(svg, /SUM OF MERGED PR DIFFS/);
-    assert.doesNotMatch(svg, /current calendar year|undefined|NaN/);
-  }
-});
-
-test('dark panels preserve layout and content while changing the palette', () => {
-  for (const compact of [false, true]) {
-    const renderers = [
-      theme => renderPublicBuilderSvg(snapshot, [], { compact, theme }),
-      theme => renderPublicWorkSvg(snapshot, { compact, theme }),
-    ];
-    for (const render of renderers) {
-      const light = render('light');
-      const dark = render('dark');
-      for (const color of [THEMES.dark.ink, THEMES.dark.blue, THEMES.dark.paper]) {
-        assert.ok(dark.includes(color));
-      }
-      assert.deepEqual(dark.match(/<text\b[^>]*>.*?<\/text>/g), light.match(/<text\b[^>]*>.*?<\/text>/g));
-      assert.deepEqual(dark.match(/\bd="[^"]*"/g), light.match(/\bd="[^"]*"/g));
-      assert.equal(dark.match(/viewBox="[^"]*"/)[0], light.match(/viewBox="[^"]*"/)[0]);
-      assert.doesNotMatch(dark, /undefined|NaN/);
+test('AWS has transparent corners, theme-specific letters and an orange smile', () => {
+  for (const [theme, ink] of [['light', '161d26'], ['dark', 'ffffff']]) {
+    const file = new URL(`../assets/toolchain/aws-${theme}.svg`, import.meta.url);
+    const { pixels, width, height } = new Resvg(readFileSync(file)).render();
+    for (const x of [0, width - 1]) {
+      for (const y of [0, height - 1]) assert.equal(pixels[(y * width + x) * 4 + 3], 0);
     }
+    const split = Math.floor(height / 2) * width * 4;
+    assert.ok(pixels.subarray(0, split).includes(Buffer.from(ink + 'ff', 'hex')));
+    assert.ok(pixels.subarray(split).includes(Buffer.from('ff6200ff', 'hex')));
   }
 });
 
-test('continuous profile keeps section typography isolated and has one footer', () => {
-  for (const compact of [false, true]) {
-    for (const theme of ['light', 'dark']) {
-      const svg = renderProfileSvg(snapshot, [], { compact, theme });
-      assert.match(svg, /#profile-overview \.label \{/);
-      assert.match(svg, /#profile-work \.label \{/);
-      assert.doesNotMatch(svg, /^\s*(?:text|\.label|\.note) \{/m);
-      assert.equal((svg.match(/SOURCE \/ PUBLIC GITHUB DATA/g) ?? []).length, 1);
-      assert.equal((svg.match(/REFRESHED /g) ?? []).length, 1);
-      assert.doesNotMatch(svg, /pixel-rule|undefined|NaN/);
-      assert.match(svg, /ECOSYSTEM REACH/);
-      assert.match(svg, /TECH STACK/);
+test('the headline, project and activity icons use the original Primer paths', () => {
+  const headline = { source: 'GITHUB_API', metric: 'commits' };
+  const github = { ...card.github, repositories: [], health: { completed: 1, passed: 1, profileRuns: 0 } };
+  const output = renderProfileSvg({ ...card, headline, github });
+  const icons = [...output.matchAll(/data-octicon="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(icons, ['git-commit', 'repo', 'unmute', 'file', 'git-commit', 'git-pull-request', 'workflow', 'check-circle']);
+  for (const name of new Set(icons)) {
+    const path = new URL(`../assets/toolchain/octicons/${name}-24.svg`, import.meta.url);
+    const original = readFileSync(path, 'utf8').match(/<svg[^>]*>([\s\S]+)<\/svg>/)[1];
+    assert.ok(output.includes(original), name);
+  }
+});
+
+test('Inter KPIs use tabular digit advances', () => {
+  const widths = Array.from('0123456789', glyph => measure(glyph, 37, 'bold'));
+  assert.equal(new Set(widths).size, 1);
+});
+
+// A viewBox can include transparent margins, especially for Temporal. Check
+// the visible symbol at its actual export size, ignoring the PSF shadow.
+function visibleBounds(image) {
+  const { pixels } = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180">
+    <g transform="translate(90 90)">${image}</g></svg>`, { font: { loadSystemFonts: false } }).render();
+  let left = 180, top = 180, right = 0, bottom = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 60) continue;
+    const x = i / 4 % 180, y = Math.floor(i / 4 / 180);
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x + 1);
+    bottom = Math.max(bottom, y + 1);
+  }
+  return { x: (left + right) / 2 - 90, y: (top + bottom) / 2 - 90, width: right - left, height: bottom - top };
+}
+
+for (const compact of [false, true]) {
+  const label = compact ? 'mobile' : 'desktop';
+  const svg = renderProfileSvg(card, { compact });
+  const width = compact ? 600 : 1200;
+  const height = compact ? 2760 : 1600;
+
+  test(`${label} has one positioning line, unique tool marks and a single panel`, () => {
+    assert.doesNotMatch(svg, /NaN|Infinity|undefined|<text\b|<script\b|href=(?!"data:image\/)|font-family/);
+    assert.doesNotMatch(svg, /FIG_\d|stars|followers|builder index|GitRanks|Golang|ClinMira|nexus-ai/i);
+    for (const heading of [
+      'Mohammad Moradpoor.', 'Top projects', 'Capability Radar', 'Capability &amp; Metrics',
+      'Public activity', 'Runtime Architecture', 'Infrastructure &amp; Cloud', 'AI &amp; Machine Learning',
+      'Platform stack &amp; production tooling',
+      '@MohammadMoradpoor · Verified GitHub API + Curated Telemetry',
+    ]) assert.ok(svg.includes(heading), heading);
+    assert.equal(textBounds(svg).filter(b => b.label === card.positioning).length, 1);
+    assert.doesNotMatch(svg, /AI Software Engineer|Full-Stack AI Platforms/);
+    for (const project of card.projects) {
+      assert.ok(svg.includes(project.focus));
+      assert.ok(svg.includes(project.architecture.title));
     }
-  }
-});
+    assert.equal((svg.match(/data-chart="language-mix"/g) ?? []).length, 3);
+    assert.equal((svg.match(/data-panel=/g) ?? []).length, 1);
+    assert.equal((svg.match(/<rect [^>]+stroke="#/g) ?? []).length, 1);
+    assert.equal((svg.match(/Refreshed /g) ?? []).length, 1);
+    const marks = [...svg.matchAll(/data-tool="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(marks, Object.values(card.stack).flat());
+    assert.equal(new Set(marks).size, 13);
+    assert.doesNotMatch(svg, /<path aria-label="Go"/);
+  });
 
-test('extra tech-stack chips fit inside the canvas and above the following sections', () => {
-  for (const count of [5, 6, 7, 11, 16]) {
-    for (const compact of [false, true]) {
-      for (const theme of ['light', 'dark']) {
-        const techStack = Array.from({ length: count }, (_, index) => `Tech ${index + 1}`);
-        const svg = renderPublicWorkSvg({ ...snapshot, techStack }, { compact, theme });
-        const [, width, height] = svg.match(/viewBox="0 0 (\d+) (\d+)"/).map(Number);
-        const chips = [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="44"/g)];
-        const ruleY = Number(svg.match(/<line[^>]*y1="([\d.]+)"[^>]*stroke-width="\.8"/)[1]);
-        const headingY = Number(svg.match(/<text[^>]*y="([\d.]+)"[^>]*>FIG_005/)[1]);
-        assert.equal(chips.length, count);
-        assert.ok(ruleY < headingY && headingY < height);
-        for (const [, x, y, chipWidth] of chips) {
-          assert.ok(Number(x) >= 0 && Number(x) + Number(chipWidth) <= width);
-          assert.ok(Number(y) >= 0 && Number(y) + 44 < ruleY);
+  test(`${label} embeds complete local brand files and centers the visible symbols in both themes`, () => {
+    for (const theme of Object.keys(THEMES)) {
+      const files = {
+        Python: 'python.svg', Go: 'go.svg', TypeScript: 'typescript.svg',
+        Temporal: `temporal-${theme}.svg`, MCP: `mcp-${theme}.svg`,
+        PyTorch: 'pytorch.svg', LiveKit: `livekit-${theme}.svg`, LangChain: `langchain-${theme}.svg`, Qdrant: 'qdrant.svg',
+        Linux: 'linux.svg', AWS: `aws-${theme}.svg`, Docker: `docker-${theme}.svg`, Kubernetes: 'kubernetes.svg',
+      };
+      const output = renderProfileSvg(card, { compact, theme });
+      const marks = [...output.matchAll(/<g transform="translate\(([\d.]+) ([-\d.]+)\)" data-tool="([^"]+)"[^>]*>\s*<title>[^<]+<\/title>(<image[^>]+\/>)/g)];
+      assert.deepEqual(marks.map(m => m[3]), Object.values(card.stack).flat());
+      assert.equal(output.match(/<image\b/g).length, marks.length);
+      assert.equal(output.match(/href=/g).length, marks.length);
+      let previousRight;
+      for (const [i, [, cx, cy, name, image]] of marks.entries()) {
+        const file = files[name];
+        const bytes = readFileSync(new URL('../assets/toolchain/' + file, import.meta.url));
+        assert.ok(image.includes(`xlink:href="data:image/svg+xml;base64,${bytes.toString('base64')}"`), file);
+        assert.doesNotMatch(bytes.toString('utf8'), /<image\b|data:image\//i, file);
+        assert.ok(image.includes('preserveAspectRatio="xMidYMid meet"'), file);
+        const box = visibleBounds(image);
+        assert.ok(Math.abs(box.x) <= 1 && Math.abs(box.y) <= 1, file);
+        assert.ok(box.width >= 32 && box.width <= 76 && box.height >= 23 && box.height <= 52, file);
+        const x = Number(cx) + box.x;
+        if (i < card.stack.primary.length) {
+          assert.equal(Number(cy), 0);
+          if (i) assert.ok(Math.abs(x - box.width / 2 - previousRight - 22) <= 1.5, file);
+          previousRight = x + box.width / 2;
+        } else {
+          const cell = compact ? 136 : 130;
+          assert.ok(Math.abs(x % cell - cell / 2) <= 1, file);
+          assert.ok(output.includes(`<path aria-label="${name}"`));
+          if (name === 'Docker' || name === 'Qdrant') {
+            const displayWidth = compact ? 320 : 864;
+            assert.ok(box.height * displayWidth / width >= 24, file);
+          }
         }
       }
     }
-  }
-});
+  });
 
-test('all country comparisons show their own score and cached date in both sizes and themes', () => {
-  const positions = Object.fromEntries(['World', 'India', 'USA', 'UK', 'China'].map((label, index) => [label.toLowerCase(), { label, position: index + 1 }]));
-  const data = { ...snapshot, ranking: { ...snapshot.ranking, creatorBenchmarks: {
-    status: 'cached', measuredAt: '2026-08-01T00:00:00Z', measuredValue: 90000, positions,
-  } } };
-  for (const compact of [false, true]) for (const theme of ['light', 'dark']) {
-    const svg = renderProfileSvg(data, [], { compact, theme });
-    for (const label of ['WORLD', 'INDIA', 'USA', 'UK', 'CHINA']) assert.ok(svg.includes(`>${label}</text>`));
-    for (let position = 1; position <= 5; position++) assert.ok(svg.includes(`aria-label="#${position}"`));
-    assert.match(svg, /90,000 OWNED STARS/);
-    assert.match(svg, /CACHED · 01 Aug 2026/);
-    assert.match(svg, /Score comparisons, not residency-based ranks/);
-    assert.doesNotMatch(svg, /undefined|NaN/);
-  }
+  test(`${label} bridge ends follow both hill edges and the deck widens towards the viewer`, () => {
+    const path = id => svg.match(new RegExp(id + ' d="([^"]+)"'))[1].replace(/\s+L/g, 'L');
+    const edge = path('data-deck="edge"');
+    const surface = path('data-deck="surface"');
+    const [start, a, b, end] = edge.match(/[\d.]+ [\d.]+/g);
+    assert.ok(path('data-bank="left"').includes(start + 'L' + a));
+    assert.ok(path('data-bank="right"').includes(b + 'L' + end));
+    assert.ok(surface.startsWith('M' + start + 'L' + end));
+    const [x1, y1, x2, y2, x3, y3, x4, y4] = surface.match(/[\d.]+/g).map(Number);
+    const slope = (y1 - y2) / (x2 - x1);
+    assert.ok(slope > .18 && slope < .25);
+    const depth = (x, y) => y - (y1 - slope * (x - x1));
+    assert.ok(depth(x3, y3) > depth(x4, y4) && depth(x4, y4) > 0);
+  });
+
+  test(`${label} ink stays inside the canvas and no two text paths intersect`, () => {
+    const bounds = textBounds(svg);
+    for (const [i, b] of bounds.entries()) {
+      assert.ok(b.left >= 0 && b.right < width && b.top > 0 && b.bottom < height, b.label);
+      for (const a of bounds.slice(0, i)) {
+        const separate = a.bottom < b.top || b.bottom < a.top || a.right < b.left || b.right < a.left;
+        assert.ok(separate, `${a.label} overlaps ${b.label}`);
+      }
+    }
+  });
+
+  test(`${label} themes share geometry and render deterministically at double density`, () => {
+    const light = renderProfileSvg(card, { compact, theme: 'light' });
+    assert.deepEqual(textBounds(svg), textBounds(light));
+    for (const [theme, output] of [['light', light], ['dark', svg]]) {
+      const png = rasterize(output);
+      assert.equal(png.readUInt32BE(16), width * 2);
+      assert.equal(png.readUInt32BE(20), height * 2);
+      const rebuilt = renderProfileSvg(card, { compact, theme });
+      assert.ok(output === rebuilt);
+      assert.ok(png.equals(rasterize(rebuilt)));
+    }
+  });
+
+  test(`${label} horizon blends into the same canvas above and below in each theme`, () => {
+    for (const [theme, palette] of Object.entries(THEMES)) {
+      const output = renderProfileSvg(card, { compact, theme });
+      const scene = output.split('<!-- landscape -->')[1].split('<!-- /landscape -->')[0];
+      assert.match(scene, /data-scene="bridge"/);
+      assert.match(scene, /data-scene="gulls"/);
+      assert.match(scene, /data-scene="water" fill="none"/);
+      assert.doesNotMatch(scene, /<circle|moon|crescent|halo|data-scene="shore"|<mask/i);
+      const pixels = new Resvg(output, { font: { loadSystemFonts: false } }).render().pixels;
+      const paper = Buffer.from(palette.paper.slice(1) + 'FF', 'hex');
+      function expectCanvas(x, y) {
+        const i = (width * y + x) * 4;
+        assert.ok(pixels.subarray(i, i + 4).equals(paper), `${theme} seam at ${x},${y}`);
+      }
+      expectCanvas(4, 4);
+      // No waves, tint or shore contours can reach into the telemetry area.
+      const baseline = compact ? 320 : 396;
+      for (let y = compact ? 264 : 327; y < baseline - 2; y++) {
+        for (let x = 0; x < width; x++) expectCanvas(x, y);
+      }
+    }
+  });
+}
+
+test('the export guard rejects changed viewBoxes, bad coordinates, out-of-bounds shapes and ink collisions', () => {
+  const svg = renderProfileSvg(card);
+  const size = { width: 1200, height: 1600 };
+  const duplicate = svg.match(/<path aria-label="[^"]+"[^>]*\/>/)[0];
+  assert.throws(() => checkSvg(svg.replace('viewBox="0 0 1200', 'viewBox="0 0 999'), size), /viewBox/);
+  assert.throws(() => checkSvg(svg.replace('cx="', 'cx="NaN'), size), /Invalid SVG/);
+  assert.throws(() => checkSvg(svg.replace('</svg>', '<circle cx="2000" cy="10" r="10"/></svg>'), size), /outside/);
+  assert.throws(() => checkSvg(svg.replace(duplicate, duplicate + duplicate), size), /overlap/);
 });

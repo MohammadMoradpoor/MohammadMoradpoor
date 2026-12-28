@@ -1,0 +1,134 @@
+{
+  "source": "CONFIGURED",
+  "username": "MohammadMoradpoor",
+  "name": "Mohammad Moradpoor",
+  "positioning": "I build agentic AI systems and durable distributed workflows.",
+  "headline": {
+    "source": "GITHUB_API",
+    "metric": "runs"
+  },
+  "stack": {
+    "primary": [
+      "Python",
+      "Go",
+      "TypeScript",
+      "Temporal",
+      "MCP"
+    ],
+    "ai": [
+      "PyTorch",
+      "LiveKit",
+      "LangChain",
+      "Qdrant"
+    ],
+    "infrastructure": [
+      "Linux",
+      "AWS",
+      "Docker",
+      "Kubernetes"
+    ]
+  },
+  "projects": [
+    {
+      "name": "Matruno",
+      "focus": "Governed AI workflows · Durable runtime",
+      "commit": "2026-10-25T00:51:00Z",
+      "languages": [
+        {
+          "name": "Python",
+          "percentage": 60.6
+        },
+        {
+          "name": "TypeScript",
+          "percentage": 37.6
+        },
+        {
+          "name": "CSS",
+          "percentage": 0.8
+        },
+        {
+          "name": "JavaScript",
+          "percentage": 0.7
+        },
+        {
+          "name": "HTML",
+          "percentage": 0.1
+        },
+        {
+          "name": "Shell",
+          "percentage": 0.1
+        },
+        {
+          "name": "Dockerfile",
+          "percentage": 0.1
+        }
+      ],
+      "architecture": {
+        "title": "Durable Workflow Execution",
+        "runtime": "Temporal",
+        "summary": "Review branches preserve run state and records."
+      },
+      "visibility": "PRIVATE",
+      "source": "CONFIGURED",
+      "evidence": [
+        "durable-workflows",
+        "persistent-state"
+      ]
+    },
+    {
+      "name": "VoiceOps AI",
+      "focus": "Real-time voice · Agent routing",
+      "commit": "2026-03-12T12:59:11Z",
+      "languages": [
+        {
+          "name": "Python",
+          "percentage": 99.1
+        },
+        {
+          "name": "Shell",
+          "percentage": 0.9
+        }
+      ],
+      "architecture": {
+        "title": "Voice Agent Handoff",
+        "runtime": "LiveKit",
+        "summary": "One call connects the greeter, consultant and scheduler."
+      },
+      "visibility": "PRIVATE",
+      "source": "CONFIGURED",
+      "evidence": [
+        "agent-routing",
+        "realtime-media",
+        "telephony",
+        "agent-handoff"
+      ]
+    },
+    {
+      "name": "DocIntel AI",
+      "focus": "Intelligent document processing",
+      "commit": "2026-03-12T18:48:36Z",
+      "languages": [
+        {
+          "name": "Python",
+          "percentage": 99.6
+        },
+        {
+          "name": "Dockerfile",
+          "percentage": 0.4
+        }
+      ],
+      "architecture": {
+        "title": "Orchestrated IDP",
+        "runtime": "OCR/Vision orchestration",
+        "summary": "Specialist agents extract structured fields from scans."
+      },
+      "visibility": "PRIVATE",
+      "source": "CONFIGURED",
+      "evidence": [
+        "multi-agent",
+        "ocr",
+        "document-extraction"
+      ]
+    }
+  ]
+}

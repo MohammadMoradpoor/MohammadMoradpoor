@@ -1,40 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readCard, windowDates } from '../scripts/lib/config.mjs';
+import { GitHubUnavailable, refreshSnapshot, retainUnchanged } from '../scripts/lib/github.mjs';
 
-import { finalizeSnapshot } from '../scripts/lib/model.mjs';
-import { updateHistory } from '../scripts/update-profile.mjs';
+const { github } = await readCard();
 
-function snapshot(at, scoreInput = 100) {
-  return finalizeSnapshot(
-    {
-      profile: { login: 'fixtureuser', followers: scoreInput, originalRepositoryCount: 1 },
-      metrics: {
-        ownedStars: scoreInput,
-        commits: scoreInput,
-        pullRequests: scoreInput,
-        issues: scoreInput,
-        reviews: scoreInput,
-        windowDays: 365,
-      },
-      ranking: {
-        followerWorld: { position: 100 },
-        topProjectWorld: { position: 100 },
-      },
-      topRepositories: [],
-    },
-    null,
-    new Date(at),
-  );
-}
+test('unchanged observations retain their timestamp and new inputs replace it', () => {
+  const later = { ...github, generatedAt: github.generatedAt.slice(0, 10) + 'T23:59:00Z' };
+  assert.deepEqual(retainUnchanged(github, later), github);
+  const changed = { ...later, weeks: github.weeks.map(m => ({ ...m, commits: m.commits + 1 })) };
+  assert.deepEqual(retainUnchanged(github, changed), changed);
+});
 
-test('history keeps one current entry per day and skips unchanged refreshes', () => {
-  const first = snapshot('2026-08-24T10:00:00Z');
-  const firstHistory = updateHistory([], first, true);
-  const unchangedHistory = updateHistory(firstHistory, first, false);
-  const changedSameDay = updateHistory(firstHistory, snapshot('2026-08-24T14:00:00Z', 150), true);
+test('a missing, malformed or foreign snapshot cannot override fresh API data', () => {
+  for (const old of [null, {}, { ...github, login: 'other' }, { ...github, generatedAt: 'invalid' }]) {
+    assert.deepEqual(retainUnchanged(old, github), github);
+  }
+});
 
-  assert.equal(firstHistory.length, 1);
-  assert.deepEqual(unchangedHistory, firstHistory);
-  assert.equal(changedSameDay.length, 1);
-  assert.notEqual(changedSameDay[0].builderIndex, firstHistory[0].builderIndex);
+test('rate limits preserve only a validated snapshot for the same account', async () => {
+  const limited = async () => { throw new GitHubUnavailable('rate limited'); };
+  assert.deepEqual(await refreshSnapshot(github.login, github, limited), github);
+  await assert.rejects(refreshSnapshot('other', github, limited), /rate limited/);
+  await assert.rejects(refreshSnapshot(github.login, null, limited), /rate limited/);
+  await assert.rejects(refreshSnapshot(github.login, github, async () => { throw new Error('bad data'); }), /bad data/);
+});
+
+test('the last full UTC day determines the 84-day window, including leap years', () => {
+  const { from, through } = windowDates('2024-03-01T04:00:00+03:00');
+  assert.equal(from, '2023-12-08');
+  assert.equal(through, '2024-02-29');
 });

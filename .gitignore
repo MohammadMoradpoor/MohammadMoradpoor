@@ -4,5 +4,7 @@ assets/.goutputstream-*
 .env
 preview/
 assets/public-builder-*.svg
+!assets/public-builder-profile.svg
+!assets/public-builder-profile-dark.svg
 .gstack/
 Mohammad_Moradpoor_AI_Software_Engineer_Resume.pdf

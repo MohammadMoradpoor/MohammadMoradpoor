@@ -1,460 +1,156 @@
 {
-  "schemaVersion": 1,
-  "profile": {
-    "login": "MohammadMoradpoor",
-    "name": "Mohammad Moradpoor",
-    "followers": 58,
-    "originalRepositoryCount": 2
-  },
-  "metrics": {
-    "ownedStars": 4,
-    "commits": 1,
-    "pullRequests": 1,
-    "issues": 0,
-    "reviews": 0,
-    "windowDays": 365,
-    "windowStart": "2025-12-27",
-    "windowEnd": "2026-12-27"
-  },
-  "ranking": {
-    "followerWorld": {
-      "position": 298191,
-      "measuredValue": 58,
-      "source": "GitHub Search",
-      "method": "users with more followers plus one"
+  "source": "GITHUB_API",
+  "login": "MohammadMoradpoor",
+  "generatedAt": "2026-12-28T09:49:46.288Z",
+  "repositories": [
+    {
+      "name": "medical-ai-analyzer",
+      "languages": [
+        "CSS",
+        "Dockerfile",
+        "HTML",
+        "JavaScript",
+        "Python",
+        "TypeScript"
+      ],
+      "topics": [
+        "docker",
+        "ecg",
+        "eeg",
+        "fastapi",
+        "healthcare-ai",
+        "llm",
+        "medical-ai",
+        "medical-imaging",
+        "multi-agent",
+        "nextjs",
+        "openai",
+        "typescript"
+      ],
+      "workflows": 0
     },
-    "topProjectWorld": {
-      "position": 5298469,
-      "measuredValue": 4,
-      "repository": "MohammadMoradpoor/MohammadMoradpoor",
-      "source": "GitHub Search",
-      "method": "repositories with more stars plus one"
-    },
-    "gitRanksCreator": {
-      "status": "unavailable",
-      "measuredAt": null
-    },
-    "creatorBenchmarks": {
-      "status": "unavailable",
-      "measuredAt": null,
-      "measuredValue": null,
-      "positions": {
-        "world": {
-          "label": "World",
-          "position": null
-        },
-        "india": {
-          "label": "India",
-          "position": null
-        },
-        "usa": {
-          "label": "USA",
-          "position": null
-        },
-        "uk": {
-          "label": "UK",
-          "position": null
-        },
-        "china": {
-          "label": "China",
-          "position": null
-        }
-      },
-      "profileLogin": "MohammadMoradpoor"
-    }
-  },
-  "topRepositories": [
     {
       "name": "MohammadMoradpoor",
-      "nameWithOwner": "MohammadMoradpoor/MohammadMoradpoor",
-      "url": "https://github.com/MohammadMoradpoor/MohammadMoradpoor",
-      "stars": 4,
-      "forks": 0,
-      "updatedAt": "2026-12-26T11:41:06Z",
-      "createdAt": "2023-06-14T11:50:30Z",
       "languages": [
-        {
-          "name": "JavaScript",
-          "color": "#f1e05a",
-          "percentage": 100
-        }
-      ]
-    },
-    {
-      "name": "medical-ai-analyzer",
-      "nameWithOwner": "MohammadMoradpoor/medical-ai-analyzer",
-      "url": "https://github.com/MohammadMoradpoor/medical-ai-analyzer",
-      "stars": 0,
-      "forks": 0,
-      "updatedAt": "2026-11-03T15:07:41Z",
-      "createdAt": "2026-03-11T10:47:51Z",
-      "languages": [
-        {
-          "name": "TypeScript",
-          "color": "#3178c6",
-          "percentage": 57.7
-        },
-        {
-          "name": "Python",
-          "color": "#3572A5",
-          "percentage": 34
-        },
-        {
-          "name": "HTML",
-          "color": "#e34c26",
-          "percentage": 7.1
-        },
-        {
-          "name": "Dockerfile",
-          "color": "#384d54",
-          "percentage": 0.6
-        },
-        {
-          "name": "CSS",
-          "color": "#663399",
-          "percentage": 0.5
-        },
-        {
-          "name": "JavaScript",
-          "color": "#f1e05a",
-          "percentage": 0.1
-        }
-      ]
+        "JavaScript"
+      ],
+      "topics": [],
+      "workflows": 2
     }
   ],
-  "ecosystemOrganizations": [],
-  "recentContributions": [],
-  "tagline": "Agentic AI systems and durable workflows.",
-  "roles": [
-    "AI Software Engineer",
-    "Applied AI",
-    "LLM Systems",
-    "ML Engineering"
-  ],
-  "techStack": [
-    "Python",
-    "TypeScript",
-    "FastAPI",
-    "SQL",
-    "Temporal"
-  ],
-  "presentation": {
-    "mode": "portfolio-first",
-    "showFollowerRank": false,
-    "showFollowerCount": false,
-    "showBuilderIndex": false,
-    "showGitRanks": false,
-    "showCountryRankings": false,
-    "showPopularityMetrics": false,
-    "showEmptyContributions": false,
-    "showEmptyOrganizations": false,
-    "showEngineeringHero": true,
-    "showEngineeringFocus": true,
-    "showCoreCapabilities": true,
-    "showFeaturedProjects": true,
-    "showTechStack": true,
-    "showProjectDetails": true,
-    "excludeProfileRepository": true,
-    "maxFeaturedProjects": 3,
-    "heroHeading": "PRODUCTION SYSTEMS",
-    "heroSupport": "Turning intelligent models into reliable software.",
-    "radar": {
-      "mode": "editorial-focus",
-      "title": "ENGINEERING FOCUS",
-      "axes": [
-        {
-          "key": "agentSystems",
-          "label": "AGENT SYSTEMS",
-          "emphasis": 0.86
-        },
-        {
-          "key": "workflows",
-          "label": "WORKFLOWS",
-          "emphasis": 0.84
-        },
-        {
-          "key": "backend",
-          "label": "BACKEND",
-          "emphasis": 0.78
-        },
-        {
-          "key": "voiceAI",
-          "label": "VOICE AI",
-          "emphasis": 0.82
-        },
-        {
-          "key": "idp",
-          "label": "IDP",
-          "emphasis": 0.83
-        }
-      ]
-    },
-    "toolchain": {
-      "title": "PLATFORM & DELIVERY TOOLING",
-      "subtitle": "PLATFORMS · INFRASTRUCTURE · PROTOCOLS",
-      "items": [
-        {
-          "id": "linux",
-          "label": "Linux",
-          "kind": "platform"
-        },
-        {
-          "id": "aws",
-          "label": "AWS",
-          "kind": "cloud-provider"
-        },
-        {
-          "id": "cloud",
-          "label": "Cloud",
-          "kind": "generic-infrastructure"
-        },
-        {
-          "id": "deployment",
-          "label": "Deployment",
-          "kind": "engineering-practice"
-        },
-        {
-          "id": "docker",
-          "label": "Docker",
-          "kind": "container-tooling"
-        },
-        {
-          "id": "kubernetes",
-          "label": "Kubernetes",
-          "kind": "orchestration-platform"
-        },
-        {
-          "id": "mcp",
-          "label": "MCP",
-          "kind": "integration-protocol"
-        }
-      ]
-    },
-    "highlights": [
-      {
-        "title": "Durable workflow execution",
-        "detail": "Matruno · Temporal · conditional review",
-        "summary": "A Matter run keeps its state and records. Review branches from the task."
-      },
-      {
-        "title": "Voice agent handoff",
-        "detail": "VoiceOps · LiveKit · Twilio · three roles",
-        "summary": "A call moves across greeter, consultant, and scheduler. Stored flows are not the live session."
-      },
-      {
-        "title": "Orchestrated IDP",
-        "detail": "DocIntel · Agent orchestration · OCR/Vision",
-        "summary": "An orchestrating agent coordinates specialized document agents and structured extraction."
-      }
-    ],
-    "capabilities": [
-      {
-        "label": "MULTI-AGENT SYSTEMS",
-        "note": "Roles, tools, and delegation"
-      },
-      {
-        "label": "SOFTWARE ARCHITECTURE",
-        "note": "Services and UI systems"
-      },
-      {
-        "label": "LLM INTEGRATION",
-        "note": "APIs and structured output"
-      },
-      {
-        "label": "REAL-TIME SYSTEMS",
-        "note": "Sessions and live events"
-      }
-    ]
-  },
-  "portfolioProjects": [
+  "weeks": [
     {
-      "id": "matruno",
-      "name": "Matruno",
-      "priority": 1,
-      "latest": true,
-      "visibility": "private",
-      "publicWebsite": "https://www.matruno.com/",
-      "diagram": "none",
-      "headline": "Governed AI workflows for legal operations",
-      "summary": "Durable legal workflows. Review can branch.",
-      "detail": "LATEST · GOVERNED AI WORKFLOWS",
-      "architecture": "Records sit beside the run. Review can branch.",
-      "technologies": [
-        "Next.js",
-        "FastAPI",
-        "Temporal",
-        "PostgreSQL"
-      ],
-      "languages": [
-        {
-          "name": "Python",
-          "color": "#3572A5",
-          "percentage": 60.6
-        },
-        {
-          "name": "TypeScript",
-          "color": "#3178c6",
-          "percentage": 37.6
-        },
-        {
-          "name": "CSS",
-          "color": "#563d7c",
-          "percentage": 0.8
-        },
-        {
-          "name": "JavaScript",
-          "color": "#f1e05a",
-          "percentage": 0.7
-        },
-        {
-          "name": "HTML",
-          "color": "#e34c26",
-          "percentage": 0.1
-        },
-        {
-          "name": "Shell",
-          "color": "#89e051",
-          "percentage": 0.1
-        },
-        {
-          "name": "Dockerfile",
-          "color": "#384d54",
-          "percentage": 0.1
-        }
-      ],
-      "activity": {
-        "kind": "commit",
-        "at": "2026-10-25T00:51:00Z"
-      },
-      "evidenceLevel": "documented"
+      "start": "2026-10-05",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 0
     },
     {
-      "id": "voiceops-ai",
-      "name": "VoiceOps AI",
-      "priority": 2,
-      "latest": false,
-      "visibility": "private",
-      "publicWebsite": null,
-      "diagram": "none",
-      "headline": "Real-time voice agents with role handoff",
-      "summary": "Handoff across greeter, consultant, and scheduler.",
-      "detail": "REAL-TIME VOICE · AGENT ROUTING",
-      "architecture": "Flow definitions are stored apart from the call.",
-      "technologies": [
-        "Python",
-        "FastAPI",
-        "LiveKit",
-        "Twilio"
-      ],
-      "languages": [
-        {
-          "name": "Python",
-          "color": "#3572A5",
-          "percentage": 99.1
-        },
-        {
-          "name": "Shell",
-          "color": "#89e051",
-          "percentage": 0.9
-        }
-      ],
-      "activity": {
-        "kind": "commit",
-        "at": "2026-03-12T12:59:11Z"
-      },
-      "evidenceLevel": "documented"
+      "start": "2026-10-12",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 0
     },
     {
-      "id": "docintel-ai",
-      "name": "DocIntel AI",
-      "priority": 3,
-      "latest": false,
-      "visibility": "private",
-      "publicWebsite": null,
-      "diagram": "none",
-      "headline": "Director-Actor document processing",
-      "summary": "Director-Actor OCR and vision into structured fields.",
-      "detail": "INTELLIGENT DOCUMENT PROCESSING",
-      "architecture": "Director-actor work over OCR and vision.",
-      "technologies": [
-        "Python",
-        "FastAPI",
-        "OpenAI",
-        "PyMuPDF"
-      ],
-      "languages": [
-        {
-          "name": "Python",
-          "color": "#3572A5",
-          "percentage": 99.6
-        },
-        {
-          "name": "Dockerfile",
-          "color": "#384d54",
-          "percentage": 0.4
-        }
-      ],
-      "activity": {
-        "kind": "commit",
-        "at": "2026-03-12T18:48:36Z"
-      },
-      "evidenceLevel": "documented"
+      "start": "2026-10-19",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 0
+    },
+    {
+      "start": "2026-10-26",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 1
+    },
+    {
+      "start": "2026-11-02",
+      "commits": 1,
+      "pullRequests": 1,
+      "reviews": 0,
+      "activeDays": 1,
+      "releases": 0,
+      "runs": 7
+    },
+    {
+      "start": "2026-11-09",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 7
+    },
+    {
+      "start": "2026-11-16",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 7
+    },
+    {
+      "start": "2026-11-23",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 7
+    },
+    {
+      "start": "2026-11-30",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 6
+    },
+    {
+      "start": "2026-12-07",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 7
+    },
+    {
+      "start": "2026-12-14",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 7
+    },
+    {
+      "start": "2026-12-21",
+      "commits": 0,
+      "pullRequests": 0,
+      "reviews": 0,
+      "activeDays": 0,
+      "releases": 0,
+      "runs": 7
     }
   ],
-  "publicCode": [
-    {
-      "name": "medical-ai-analyzer",
-      "url": "https://github.com/MohammadMoradpoor/medical-ai-analyzer",
-      "note": "Public file-analysis app."
-    }
-  ],
-  "builderIndex": {
-    "score": 13.5,
-    "scale": 100,
-    "values": {
-      "creation": 14,
-      "shipping": 10,
-      "collaboration": 8.2,
-      "maintenance": 0,
-      "community": 44.3
-    },
-    "model": {
-      "version": "1.0.0",
-      "components": {
-        "creation": {
-          "weight": 0.35,
-          "cap": 100000
-        },
-        "shipping": {
-          "weight": 0.25,
-          "cap": 1000
-        },
-        "collaboration": {
-          "weight": 0.2,
-          "pullRequestCap": 250,
-          "reviewCap": 500
-        },
-        "maintenance": {
-          "weight": 0.1,
-          "cap": 250
-        },
-        "community": {
-          "weight": 0.1,
-          "cap": 10000
-        }
-      }
-    },
-    "classification": "Emerging builder",
-    "globalRank": null,
-    "globalRankStatus": "A reproducible comparison corpus is required before this score can claim a world rank."
-  },
-  "privacy": {
-    "visibility": "public-only",
-    "privateRepositoriesIncluded": false,
-    "restrictedContributionTotalsIncluded": false,
-    "titlesAndCommitMessagesIncluded": false,
-    "policy": "Every contribution row must belong to a repository whose GitHub visibility is PUBLIC."
-  },
-  "fingerprint": "964f1a713d41996289a5c83d5d5600e950d956e21e5c96fe4c75a9c228e71f4e",
-  "generatedAt": "2026-12-27T11:47:36.445Z"
+  "health": {
+    "completed": 56,
+    "passed": 56,
+    "profileRuns": 56
+  }
 }

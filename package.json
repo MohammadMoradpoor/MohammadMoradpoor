@@ -4,16 +4,27 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "update": "node scripts/update-profile.mjs",
-    "render": "node scripts/render-profile.mjs",
+    "validate": "node scripts/validate-profile.mjs",
+    "lint": "oxlint --deny-warnings scripts test",
     "test": "node --test",
-    "verify": "npm test && npm run render",
+    "check": "npm run validate && npm run lint && npm test",
+    "render": "node scripts/render-profile.mjs",
+    "build": "npm run render",
+    "update": "node scripts/update-profile.mjs",
+    "verify": "npm run check && npm run render",
     "audit:release": "node scripts/audit-release.mjs --strict"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "dependencies": {
-    "opentype.js": "^2.0.0"
+    "@fontsource/inter": "5.3.2",
+    "@fontsource/source-serif-4": "5.3.2",
+    "@resvg/resvg-js": "2.6.2",
+    "opentype.js": "2.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "oxlint": "1.99.0"
   }
 }
