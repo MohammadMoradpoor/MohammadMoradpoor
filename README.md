@@ -6,5 +6,3 @@
 </picture>
 
 [LinkedIn](https://www.linkedin.com/in/mohammad-moradpoor) · [All repositories](https://github.com/MohammadMoradpoor?tab=repositories) · [Matruno](https://www.matruno.com/)
-
-[Light SVG](./assets/public-builder-profile.svg) · [Dark SVG](./assets/public-builder-profile-dark.svg) · [Activity snapshot](data/public-profile.json) · [Curated telemetry](data/profile.telemetry.json) · [Sources and methodology](RANKING.md)
