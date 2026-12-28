@@ -49,15 +49,32 @@ function area(d, width, height, t, weight) {
     <path d="${d}" fill="none" stroke="${t.blue}" stroke-width="${weight}" stroke-linecap="round"/>`;
 }
 
-export function sparkline(languages, width, t) {
-  // Plot the same buckets as the caption. Keep the ungrouped measurements
-  // inspectable without drawing a row of dots for nearly identical shares.
-  const mix = languageMix(languages).sort((a, b) => a.percentage - b.percentage);
-  const title = 'Language shares, smallest to largest · ' + mix.map(shareLabel).join(' · ')
+export function languageBar(languages, width, t, index) {
+  if (!Number.isSafeInteger(width) || width < 1) throw new Error('Invalid language bar width');
+  const mix = languageMix(languages);
+  const title = 'Language composition · ' + mix.map(shareLabel).join(' · ')
     + (mix.length < languages.length ? ' · Full breakdown · ' + languages.map(shareLabel).join(' · ') : '');
-  const { d, points } = curve(mix.map(l => l.percentage), width, 31, 100);
+  const colors = {
+    Python: t.blue, TypeScript: t.slate, Other: t.body, Go: t.accent, Shell: t.green,
+    Dockerfile: t.ink, CSS: t.violet, JavaScript: t.muted, HTML: t.grid,
+  };
+  // Share boundaries in integer tenths, including subpixel end segments.
+  // Clip the outside corners once so all internal joins stay straight.
+  const height = 7;
+  const y = (31 - height) / 2;
+  let tenths = 0;
+  const segments = mix.map(({ name, percentage }) => {
+    const x = width * tenths / 1000;
+    const share = percentage * 10;
+    if (!Number.isInteger(share) || share <= 0 || !Object.hasOwn(colors, name)) throw new Error('Invalid language share');
+    tenths += share;
+    return rect(x, y, width * share / 1000, height, colors[name]);
+  }).join('');
+  if (tenths !== 1000) throw new Error('Incomplete language composition');
+  const id = `language-bar-${index}`;
   return `<g data-chart="language-mix"><title>${escapeXml(title)}</title>
-    ${mix.length > 1 ? area(d, width, 31, t, 2.5) : dot(width / 2, points[0][1], 2.6, t.blue)}</g>`;
+    <defs><clipPath id="${id}">${rect(0, y, width, height, '#fff', 1.5)}</clipPath></defs>
+    <g clip-path="url(#${id})">${segments}</g></g>`;
 }
 
 export function summarize(values) {
@@ -192,7 +209,10 @@ export function radar(axes, width, t, compact = false) {
     const side = i === 1 || i === 4;
     const dir = Math.sign(x - cx);
     const align = side ? (dir > 0 ? 'left' : 'right') : 'center';
-    const left = side ? x + dir * 10 : cx + dir * width * .19;
+    // Match the mobile ink clearance at the two side vertices. The desktop
+    // label already sits close to the left panel edge.
+    const gap = compact ? (dir < 0 ? 15 : 13.5) : 10;
+    const left = side ? x + dir * gap : cx + dir * width * .19;
     const top = i === 0 ? 24 : side ? y - 2 : y + 29;
     const size = compact ? 22 : 16.5;
     return wrapAxis[i].map((s, j) => text(left, top + j * (size + 4), s, size, t.body, { align })).join('');

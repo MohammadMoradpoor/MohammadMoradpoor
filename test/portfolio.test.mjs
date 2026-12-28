@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { curve, headlineSeries, languageSummary, radar, sparkline, summarize } from '../scripts/lib/charts.mjs';
+import { curve, headlineSeries, languageBar, languageSummary, radar, summarize } from '../scripts/lib/charts.mjs';
+import { textBounds } from '../scripts/lib/bounds.mjs';
 import { readCard, profileSchema } from '../scripts/lib/config.mjs';
 import { publicActivity, renderProfileSvg } from '../scripts/lib/profile-svg.mjs';
 import { THEMES } from '../scripts/lib/theme.mjs';
@@ -13,22 +14,91 @@ delete github.activity;
 delete github.stale;
 const card = { ...profile, github };
 
-test('language curves match the caption buckets and retain all source shares in their titles', () => {
+test('language bars match every caption bucket and retain all source shares in their titles', () => {
   const small = [{ name: 'Go', percentage: 99.9 }, { name: 'Shell', percentage: .1 }];
-  for (const languages of [...profile.projects.map(p => p.languages), small]) {
-    const labels = languageSummary(languages);
-    const tenths = [...labels.matchAll(/([\d.]+)%/g)].reduce((n, m) => n + Number(m[1]) * 10, 0);
-    assert.equal(tenths, 1000);
-    const graph = sparkline(languages, 94, THEMES.dark);
-    assert.doesNotMatch(graph, /<circle/);
-    const strokes = [...graph.matchAll(/<path d="([^"]+)" fill="none" stroke=/g)];
-    assert.equal(strokes.length, 1);
-    const shares = [...labels.matchAll(/([\d.]+)%/g)].map(m => Number(m[1])).sort((a, b) => a - b);
-    assert.equal(strokes[0][1], curve(shares, 94, 31, 100).d);
-    for (const lang of languages) assert.ok(graph.includes(lang.name + ' ' + lang.percentage.toFixed(1) + '%'));
-  }
+  const cases = [...profile.projects.map(p => p.languages), small, [{ name: 'Go', percentage: 100 }]];
   assert.equal(languageSummary(small), 'Go 99.9% · Shell 0.1%');
-  assert.match(sparkline([{ name: 'Go', percentage: 100 }], 94, THEMES.dark), /<circle cx="47" cy="0"/);
+  for (const theme of Object.values(THEMES)) {
+    const colors = new Map();
+    for (const [i, languages] of cases.entries()) {
+      const labels = languageSummary(languages);
+      const shares = [...labels.matchAll(/(\w+) ([\d.]+)%/g)];
+      const graph = languageBar(languages, 94, theme, i);
+      assert.doesNotMatch(graph, /<circle|<path|gradient|NaN|Infinity|undefined/i);
+      assert.ok(graph.includes('<title>Language composition · ' + labels));
+      for (const lang of languages) assert.ok(graph.includes(lang.name + ' ' + lang.percentage.toFixed(1) + '%'));
+      assert.ok(graph.includes(`<clipPath id="language-bar-${i}"><rect x="0" y="12" width="94" height="7" rx="1.5"`));
+      const body = graph.split(`<g clip-path="url(#language-bar-${i})">`)[1];
+      const segments = [...body.matchAll(/<rect x="([\d.]+)" y="12" width="([\d.]+)" height="7" rx="0" fill="(#[\dA-F]+)"/g)];
+      assert.equal(segments.length, shares.length);
+      let tenths = 0;
+      for (const [j, [, name, percentage]] of shares.entries()) {
+        const [, x, width, fill] = segments[j];
+        const share = Number(percentage) * 10;
+        assert.equal(Number(x), 94 * tenths / 1000);
+        assert.equal(Number(width), 94 * share / 1000);
+        assert.ok(Number(width) > 0);
+        if (colors.has(name)) assert.equal(fill, colors.get(name));
+        colors.set(name, fill);
+        tenths += share;
+      }
+      assert.equal(tenths, 1000);
+      assert.equal(new Set(segments.map(m => m[3])).size, segments.length);
+    }
+    assert.equal(colors.get('Python'), theme.blue);
+  }
+});
+
+test('invalid widths and missing or invalid language shares cannot produce a bar', () => {
+  for (const width of [0, -1, NaN, Infinity]) {
+    assert.throws(() => languageBar(profile.projects[0].languages, width, THEMES.light, 0), /width/);
+  }
+  for (const languages of [[], [{ name: 'Python' }], [{ name: 'Python', percentage: 99.9 }],
+    [{ name: 'Python', percentage: 101 }, { name: 'Go', percentage: -1 }]]) {
+    const p = structuredClone(profile);
+    p.projects[0].languages = languages;
+    assert.throws(() => profileSchema.parse(p));
+    assert.throws(() => languageBar(languages, 94, THEMES.dark, 0));
+  }
+});
+
+test('three composition bars stay inside their original slots and clear all text and public activity', () => {
+  for (const compact of [false, true]) {
+    const svg = renderProfileSvg(card, { compact });
+    const bounds = textBounds(svg);
+    const seen = [...svg.matchAll(/<g transform="translate\(([\d.]+) ([\d.]+)\)">\s*<g data-chart="language-mix">/g)];
+    assert.equal(seen.length, 3);
+    for (const [i, [, x, y]] of seen.entries()) {
+      assert.deepEqual([Number(x), Number(y)], compact ? [435, 53] : [449, 32]);
+      const left = (compact ? 28 : 50) + Number(x);
+      const top = (compact ? 716 + i * 132 : 755 + i * 115) + Number(y) + 12;
+      for (const b of bounds) {
+        assert.ok(b.right < left || b.left > left + 94 || b.bottom < top || b.top > top + 7, b.label);
+      }
+    }
+    const labels = bounds.map(b => b.label);
+    const start = labels.indexOf('Public activity');
+    assert.ok(start > 0);
+    assert.deepEqual([0, 1, 2, 4, 6, 8].map(i => labels[start + i]),
+      ['Public activity', 'Past 12 weeks', 'Commits', 'PRs', 'Active workflows', 'Runs passed']);
+    assert.deepEqual([3, 5, 7, 9].map(i => labels[start + i]), publicActivity(github).map(r => String(r[2] ?? 'N/A')));
+  }
+});
+
+test('side labels clear both outer radar vertices and the panel edges', () => {
+  for (const compact of [false, true]) {
+    const width = compact ? 544 : 340;
+    const svg = radar(deriveRadar(card), width, THEMES.dark, compact);
+    const labels = textBounds(svg);
+    const ring = [...svg.matchAll(/<polygon points="([^"]+)"/g)][4][1].split(' ').map(p => Number(p.split(',')[0]));
+    const left = labels.filter(b => ['Full-Stack', '&amp; Cloud'].includes(b.label));
+    const right = labels.filter(b => ['ML &amp;', 'Vision'].includes(b.label));
+    assert.equal(left.length, 2);
+    assert.equal(right.length, 2);
+    const gap = compact ? 14 : 10;
+    assert.ok(left.every(b => b.right <= ring[4] - gap && b.left > (compact ? 49 : 14)));
+    assert.ok(right.every(b => b.left >= ring[1] + gap && b.right < width - (compact ? 90 : 45)));
+  }
 });
 
 test('Go may be configured in any private mix and is never inferred from the stack', () => {

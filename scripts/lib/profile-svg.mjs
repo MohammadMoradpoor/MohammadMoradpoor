@@ -1,4 +1,4 @@
-import { headlineSeries, languageSummary, radar, sparkline, summarize, telemetry } from './charts.mjs';
+import { headlineSeries, languageBar, languageSummary, radar, summarize, telemetry } from './charts.mjs';
 import { horizon } from './horizon.mjs';
 import { windowDates } from './config.mjs';
 import { deriveRadar } from './radar.mjs';
@@ -52,7 +52,7 @@ function projects(p, width, compact, t) {
       + text(x, compact ? 82 : 69, focus, compact ? 22 : 19, t.muted, { max: mix - x - 64 })
       + text(x, compact ? 115 : 96, label, compact ? 22 : 19, t.muted,
         { max: width - x - (compact ? 0 : 156), min: 15.5 })
-      + group(mix - 47, compact ? 53 : 32, sparkline(languages, 94, t))
+      + group(mix - 47, compact ? 53 : 32, languageBar(languages, 94, t, i))
       + text(width, compact ? 40 : 54, date(commit), compact ? 21 : 19, t.muted, right);
     return group(0, rowHeight * i, body, 'data-row="project" data-source="CONFIGURED"');
   }).join('');
@@ -199,7 +199,7 @@ function description(p, axes) {
     `${p.github.stale ? 'Stale ' : ''}GitHub snapshot ${date(p.github.generatedAt)} UTC. ${counts}.`,
     p.github.activity ? activityHeading(p.github).join('. ') + '. Personal contributions and owned repository automation.' : '',
     activity + '.',
-    'Private language shares and commit dates are curated. Curves show shares from smallest to largest, independent of time.',
+    'Private language shares and commit dates are curated. Each stacked bar shows a project’s language composition, independent of time.',
     ...projects.map(line => line + '.'),
     'The radar measures coverage of five checks per axis using public repository metadata and curated project evidence.',
     axes.map(a => `${a.label} ${a.score}%`).join(', ') + '.',

@@ -20,7 +20,7 @@ Edit [data/profile.telemetry.json](data/profile.telemetry.json). Anyone can read
 
 The [strict schemas](scripts/lib/config.mjs) reject unknown properties, invalid dates, duplicate tools across the card, invalid shares and unsupported evidence keys. Projects with more than three entries show the largest two, any additional measured Go share and the balance under Other. The summary totals integer tenths. Stack choices are curated and never automatically add language shares or radar evidence.
 
-**Curated language mix** shows a single composition for each project. Each small curve ranks the caption shares from smallest to largest on a fixed 0–100% scale. Its upward slope follows from sorting and carries no information about growth, commits or elapsed time. A single language gets one point. The standalone SVG tooltip includes the full breakdown when the caption groups languages under Other.
+**Curated language mix** shows each project's source-size composition in one 100% stacked bar. Segments follow the caption from left to right and use the same language colors across projects within each theme. Widths are proportional to the configured shares, including fractions of a pixel. The caption gives the exact percentages even when a segment is too small to distinguish. The standalone SVG tooltip includes the full breakdown when the caption groups languages under Other.
 
 The adjacent date comes from the configured UTC commit record for that project. The three mixes and timestamps match the project records in revision `9bc5994`. The public collector has no private repository history or underlying byte counts to independently verify those entries or keep them current.
 
