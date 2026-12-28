@@ -9,8 +9,8 @@ import { checkSvg } from './bounds.mjs';
 import { date, escapeXml, group, measure, rect, text } from './svg.mjs';
 
 export const layouts = {
-  desktop: { width: 1200, height: 1600, margin: 50, gridY: 396, projectsY: 790, panelY: 396, panelWidth: 340, panelHeight: 853 },
-  mobile: { width: 600, height: 2760, margin: 28, gridY: 320, projectsY: 749, panelY: 1298, panelWidth: 544, panelHeight: 888 },
+  desktop: { width: 1200, height: 1600, margin: 50, gridY: 361, projectsY: 755, panelY: 361, panelWidth: 340, panelHeight: 853, footerY: 1285 },
+  mobile: { width: 600, height: 2760, margin: 28, gridY: 287, projectsY: 716, panelY: 1265, panelWidth: 544, panelHeight: 888, footerY: 2222 },
 };
 
 const right = { align: 'right' };
@@ -163,7 +163,7 @@ function footer(p, width, compact, t) {
 export function renderProfileSvg(p, { compact = false, theme = 'dark' } = {}) {
   const t = THEMES[theme];
   const layout = compact ? layouts.mobile : layouts.desktop;
-  const { margin, width, height, gridY, projectsY, panelY, panelWidth, panelHeight } = layout;
+  const { margin, width, height, gridY, projectsY, panelY, panelWidth, footerY } = layout;
   const inner = width - margin * 2;
   const left = compact ? inner : inner - panelWidth - 48;
   const description = `${p.positioning} Private language shares and commit dates are curated. Sparklines show shares in ascending order. Public activity from GitHub as of ${date(p.github.generatedAt)} UTC. Radar scores measure evidence coverage.`;
@@ -175,7 +175,7 @@ export function renderProfileSvg(p, { compact = false, theme = 'dark' } = {}) {
   ${group(margin, gridY, telemetry(p, left, t, compact))}
   ${group(margin, projectsY, projects(p, left, compact, t))}
   ${group(width - margin - panelWidth, panelY, metrics(p, layout, compact, t))}
-  ${group(margin, panelY + panelHeight + 36, footer(p, inner, compact, t))}
+  ${group(margin, footerY, footer(p, inner, compact, t))}
 </svg>`;
   checkSvg(svg, { width, height });
   return svg;

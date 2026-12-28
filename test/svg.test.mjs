@@ -273,11 +273,14 @@ for (const compact of [false, true]) {
         assert.ok(pixels.subarray(i, i + 4).equals(paper), `${theme} seam at ${x},${y}`);
       }
       expectCanvas(4, 4);
-      // No waves, tint or shore contours can reach into the telemetry area.
-      const baseline = compact ? 320 : 396;
-      for (let y = compact ? 264 : 327; y < baseline - 2; y++) {
-        for (let x = 0; x < width; x++) expectCanvas(x, y);
-      }
+      // Measure visible whitespace from the last ripple to the first ink.
+      const blank = Buffer.alloc(width * 4, paper);
+      const clear = y => pixels.subarray(y * blank.length, (y + 1) * blank.length).equals(blank);
+      const start = compact ? 263 : 325;
+      const end = compact ? 295 : 360;
+      assert.ok(!clear(start - 1) || !clear(start - 2), `${theme} missing lower ripple`);
+      for (let y = start; y < end; y++) assert.ok(clear(y), `${theme} unexpected ink at row ${y}`);
+      assert.ok(!clear(end), `${theme} excess space above telemetry`);
     }
   });
 }
