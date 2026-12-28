@@ -8,6 +8,9 @@ import { THEMES } from '../scripts/lib/theme.mjs';
 import { deriveRadar, scoreCoverage } from '../scripts/lib/radar.mjs';
 
 const { github, ...profile } = await readCard();
+// These cases exercise the public-only fallback independent of the saved scope.
+delete github.activity;
+delete github.stale;
 const card = { ...profile, github };
 
 test('language curves match the caption buckets and retain all source shares in their titles', () => {
@@ -106,7 +109,7 @@ test('telemetry computes the total, recent delta and dates from a single series'
   const commits = headlineSeries({ github, headline: { source: 'GITHUB_API', metric: 'commits' } });
   assert.deepEqual(commits.values, github.weeks.map(w => w.commits));
   assert.deepEqual(headlineSeries({ github, headline: { source: 'GITHUB_API', metric: 'runs' } }).values,
-    github.weeks.map(w => w.runs));
+    github.profileWeeks ?? github.weeks.map(w => w.runs));
 });
 
 test('long provenance fits with large totals and deltas in both layouts', () => {
@@ -147,6 +150,7 @@ test('cumulative cubic control points stay between observations including platea
 
 test('unavailable, empty and low public activity remain distinct', () => {
   const data = structuredClone(card);
+  delete data.github.profileWeeks;
   data.headline = { source: 'GITHUB_API', metric: 'runs' };
   data.github.weeks = data.github.weeks.map(({ start }) => ({
     start, commits: 0, pullRequests: 0, reviews: null, activeDays: null, releases: 0, runs: null,
@@ -162,26 +166,29 @@ test('unavailable, empty and low public activity remain distinct', () => {
   assert.doesNotMatch(missing, /data-chart="cumulative"|NaN|undefined|Infinity/);
   data.github.weeks.forEach(w => { w.runs = 0; });
   data.github.health = { completed: 0, passed: 0, profileRuns: 0 };
-  data.github.repositories = [];
+  data.github.repositories = [{ name: github.login, languages: [], topics: [], workflows: 0 }];
   const empty = renderProfileSvg(data);
   assert.deepEqual(publicActivity(data.github).map(row => row[2]), [0, 0, 0, '–']);
   assert.match(empty, /No change/);
   assert.ok(empty.includes('data-octicon="dash"'));
-  assert.doesNotMatch(empty, /aria-label="0\/0"|NaN|undefined|Infinity|Profile repository only/);
+  assert.doesNotMatch(empty, /aria-label="0\/0"|NaN|undefined|Infinity/);
+  assert.match(empty, /Profile repository only/);
   assert.deepEqual(curve([0, 0, 0], 100, 80, 0).points, [[0, 80], [50, 80], [100, 80]]);
   data.github.weeks.at(-1).runs = 1;
   data.github.health.completed = 1;
   assert.ok(renderProfileSvg(data).includes('data-octicon="x-circle"'));
   data.github.health.passed = 1;
   assert.ok(renderProfileSvg(data).includes('data-octicon="check-circle"'));
-  assert.match(renderProfileSvg(data), /aria-label="\+1"/);
-  assert.match(headlineSeries(data).detail, /0 on the profile repo/);
+  assert.match(headlineSeries(data).detail, /history unavailable/);
+  assert.ok(headlineSeries(data).values.every(v => v === null));
   data.github.health.profileRuns = 1;
+  assert.match(renderProfileSvg(data), /aria-label="\+1"/);
   assert.match(headlineSeries(data).detail, /Profile repository only/);
 });
 
 test('large counts fit both layouts without mutating inputs', () => {
   const data = structuredClone(card);
+  delete data.github.profileWeeks;
   data.github.weeks = data.github.weeks.map((w, i) => ({ ...w, commits: i === 11 ? 1000 : 0, runs: 200 }));
   data.github.repositories = [{ name: 'W'.repeat(100), topics: [], languages: [], workflows: 123 }];
   data.github.health = { completed: 2400, passed: 2399, profileRuns: 0 };

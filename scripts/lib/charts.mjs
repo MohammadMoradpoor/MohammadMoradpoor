@@ -70,20 +70,19 @@ export function headlineSeries({ headline, github }) {
     const dates = windowDates(Date.parse(headline.through) + day);
     return { ...dates, values: headline.weekly, label: headline.metric + ' · Curated', detail: headline.provenance };
   }
-  const values = github.weeks.map(w => w[headline.metric]);
-  const series = { ...windowDates(github.generatedAt), values };
+  const dates = windowDates(github.generatedAt);
   if (headline.metric === 'commits') {
-    return { ...series, label: 'GitHub API', detail: 'Public commits by author date' };
+    return { ...dates, values: github.weeks.map(w => w.commits), label: 'GitHub API', detail: 'Public commits by author date' };
   }
-  const { total } = summarize(values);
-  let detail = 'Workflow run history unavailable';
-  if (github.health) {
-    const { profileRuns } = github.health;
-    detail = 'Public workflow runs';
-    if (total > 0) detail += profileRuns === total
-      ? ' · Profile repository only' : ` · ${number(profileRuns)} on the profile repo`;
-  }
-  return { ...series, label: 'GitHub Actions', detail };
+  // Legacy snapshots have only public weekly totals. They identify the
+  // profile series exactly when all observed runs belong to that repository.
+  const runs = github.profileWeeks ?? github.weeks.map(w => w.runs);
+  const verified = github.health && github.health.profileRuns === sum(runs)
+    && github.repositories.some(r => r.name.toLowerCase() === github.login.toLowerCase());
+  return {
+    ...dates, label: 'GitHub Actions', values: verified ? runs : github.weeks.map(() => null),
+    detail: verified ? 'Public workflow runs · Profile repository only' : 'Workflow run history unavailable',
+  };
 }
 
 function trend(values, width, t, start) {

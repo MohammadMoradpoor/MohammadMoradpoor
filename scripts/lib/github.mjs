@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { day, isoDay, snapshotSchema, weekCount, windowDates } from './config.mjs';
+import { activitySchema, day, isoDay, snapshotSchema, weekCount, windowDates } from './config.mjs';
 
 export class GitHubUnavailable extends Error {
   constructor(reason, optional = false) {
@@ -27,7 +27,11 @@ async function githubApi(path) {
     }
     throw new Error(`Unexpected GitHub response (HTTP ${status})`);
   }
-  return response.json();
+  try {
+    return await response.json();
+  } catch {
+    throw new GitHubUnavailable('Incomplete GitHub response');
+  }
 }
 
 // A denied optional metric is unknown across its entire scope. Do not publish a partial sum.
@@ -41,21 +45,21 @@ async function optional(label, request) {
   }
 }
 
-async function pages(api, path, field = null, key = 'id') {
+export async function pages(api, path, field = null, key = 'id') {
   const items = new Map();
   let expected;
   for (let page = 1; page <= 10; page++) {
     const result = await api(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
-    const rows = field ? result[field] : result;
-    if (!Array.isArray(rows)) throw new Error('Missing GitHub response rows');
+    const rows = field ? result?.[field] : result;
+    if (!Array.isArray(rows)) throw new GitHubUnavailable('Missing GitHub response rows');
     if (field) {
-      if (!Number.isSafeInteger(result.total_count) || result.total_count < 0) throw new Error('Missing GitHub total');
+      if (!Number.isSafeInteger(result.total_count) || result.total_count < 0) throw new GitHubUnavailable('Missing GitHub total');
       expected ??= result.total_count;
       if (result.total_count !== expected || expected > 1000 ||
         (field === 'items' && result.incomplete_results !== false)) break;
     }
     for (const row of rows) {
-      if (!row[key]) throw new Error('Missing GitHub result identifier');
+      if (!row?.[key]) throw new GitHubUnavailable('Missing GitHub result identifier');
       // A rerun shares its run ID. Overlapping pages can arrive out of attempt order.
       if (field === 'workflow_runs' && items.get(row[key])?.run_attempt > row.run_attempt) continue;
       items.set(row[key], row);
@@ -72,7 +76,7 @@ const prRepo = hit => hit.repository_url?.match(/^https:\/\/api\.github\.com\/re
 
 // An incomplete Actions row cannot be treated as an inactive definition,
 // an unfinished run or a failure. Preserve the last complete observation.
-function actionField(row, key) {
+export function actionField(row, key) {
   if (typeof row[key] !== 'string' || !row[key].trim()) {
     throw new GitHubUnavailable(`Missing GitHub Actions ${key}`);
   }
@@ -173,13 +177,17 @@ export async function collectGitHub(username, now = new Date(), api = githubApi)
     }
     return true;
   });
+  const profileWeeks = weeks.map(() => 0);
   const health = await optional('Workflow runs', async () => {
     const totals = { completed: 0, passed: 0, profileRuns: 0 };
     for (const repo of repositories) {
       const rows = await pages(api, `/repos/${account.login}/${repo.name}/actions/runs?created=${range}`, 'workflow_runs');
       for (const row of rows) {
         if (!record('runs', row.created_at)) continue;
-        if (sameLogin(repo.name, username)) totals.profileRuns++;
+        if (sameLogin(repo.name, username)) {
+          totals.profileRuns++;
+          profileWeeks[Math.floor((Date.parse(row.created_at) - start) / (7 * day))]++;
+        }
         if (actionField(row, 'status') === 'completed') {
           totals.completed++;
           if (actionField(row, 'conclusion') === 'success') totals.passed++;
@@ -196,6 +204,10 @@ export async function collectGitHub(username, now = new Date(), api = githubApi)
   });
   return snapshotSchema.parse({
     source: 'GITHUB_API', login: account.login, generatedAt: now.toISOString(), repositories, weeks, health,
+    // Public totals remain available to the panel. Only store a separate
+    // public profile series when other repositories contributed runs.
+    ...(health && repositories.some(repo => sameLogin(repo.name, username))
+      && weeks.some((week, i) => week.runs !== profileWeeks[i]) ? { profileWeeks } : {}),
   });
 }
 
@@ -207,13 +219,37 @@ export function retainUnchanged(previous, current) {
   return current;
 }
 
-export async function refreshSnapshot(username, stored, collect = collectGitHub) {
+export async function refreshSnapshot(username, stored, collect = collectGitHub, collectActivity) {
+  const cached = snapshotSchema.safeParse(stored);
+  const previous = cached.success && sameLogin(cached.data.login, username) ? cached.data : null;
   try {
-    return retainUnchanged(stored, await collect(username));
+    const result = snapshotSchema.safeParse(await collect(username));
+    const current = result.data;
+    if (!result.success || !sameLogin(current.login, username) || current.activity || current.stale) {
+      throw new GitHubUnavailable('Invalid public snapshot');
+    }
+    if (previous && ((previous.health && !current.health)
+      || ['reviews', 'releases'].some(key => previous.weeks[0][key] !== null && current.weeks[0][key] === null)
+      || (previous.repositories.every(r => r.workflows !== null) && current.repositories.some(r => r.workflows === null)))) {
+      throw new GitHubUnavailable('Incomplete public coverage');
+    }
+    if (collectActivity) {
+      try {
+        current.activity = activitySchema.parse(await collectActivity(username, current.generatedAt));
+      } catch {
+        // Never log a private URL, upstream error or validation payload.
+        if (previous) throw new GitHubUnavailable('Account activity unavailable');
+        console.warn('::warning::Account activity unavailable. Showing public data only.');
+      }
+    }
+    if (previous?.activity && (!current.activity ||
+      (previous.activity.coverage === 'public_private' && current.activity.coverage !== 'public_private'))) {
+      throw new GitHubUnavailable('Account activity coverage decreased');
+    }
+    return retainUnchanged(previous, current);
   } catch (error) {
-    const cached = snapshotSchema.safeParse(stored);
-    if (!(error instanceof GitHubUnavailable) || !cached.success || !sameLogin(cached.data.login, username)) throw error;
-    console.warn(`::warning::${error.message}. Keeping snapshot from ${cached.data.generatedAt}.`);
-    return cached.data;
+    if (!(error instanceof GitHubUnavailable) || !previous) throw error;
+    console.warn(`::warning::Refresh incomplete. Keeping snapshot from ${previous.generatedAt}.`);
+    return { ...previous, stale: true };
   }
 }

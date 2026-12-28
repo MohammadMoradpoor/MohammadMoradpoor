@@ -42,7 +42,7 @@ test('AWS has transparent corners, theme-specific letters and an orange smile', 
 
 test('the headline, project and activity icons use the original Primer paths', () => {
   const headline = { source: 'GITHUB_API', metric: 'commits' };
-  const github = { ...card.github, repositories: [], health: { completed: 1, passed: 1, profileRuns: 0 } };
+  const github = { ...card.github, activity: undefined, repositories: [], health: { completed: 1, passed: 1, profileRuns: 0 } };
   const output = renderProfileSvg({ ...card, headline, github });
   const icons = [...output.matchAll(/data-octicon="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(icons, ['git-commit', 'repo', 'unmute', 'file', 'git-commit', 'git-pull-request', 'workflow', 'check-circle']);
@@ -100,7 +100,17 @@ for (const compact of [false, true]) {
   const label = compact ? 'mobile' : 'desktop';
   const svg = renderProfileSvg(card, { compact });
   const width = compact ? 600 : 1200;
-  const height = compact ? 2760 : 1600;
+  const height = compact ? 2732 : 1568;
+
+  test(`${label} tooling rule and title preserve the selected gaps and bottom margin`, () => {
+    const [origin, rule, panelBottom] = compact ? [2194, 1, 2154] : [1253, 2, 1214.75];
+    const margin = compact ? 28 : 50;
+    assert.ok(svg.includes(`translate(${margin} ${origin})">\n<rect x="0" y="${rule}" width="${width - 2 * margin}" height="1.5"`));
+    const title = textBounds(svg).find(b => b.label === 'Platform stack &amp; production tooling');
+    assert.equal(origin + rule - panelBottom, compact ? 41 : 40.25);
+    assert.equal((title.top - origin - rule - 1.5).toFixed(2), compact ? '30.87' : '33.68');
+    assert.equal(height - origin, compact ? 538 : 315);
+  });
 
   test(`${label} has one positioning line, five header marks and a single panel`, () => {
     assert.doesNotMatch(svg, /NaN|Infinity|undefined|<text\b|<script\b|href=(?!"data:image\/)|font-family/);
@@ -108,7 +118,8 @@ for (const compact of [false, true]) {
     for (const heading of [
       'Mohammad Moradpoor.', 'Top projects', 'Capability Radar', 'Capability &amp; Metrics',
       'Curated language mix', 'Project evidence coverage',
-      'Public activity', 'Runtime Architecture', 'Infrastructure &amp; Cloud', 'AI &amp; Machine Learning',
+      card.github.activity ? 'Engineering activity' : 'Public activity',
+      'Runtime Architecture', 'Infrastructure &amp; Cloud', 'AI &amp; Machine Learning',
       'Platform stack &amp; production tooling',
       '@MohammadMoradpoor · Verified GitHub API + Curated Telemetry',
     ]) assert.ok(svg.includes(heading), heading);
@@ -121,7 +132,7 @@ for (const compact of [false, true]) {
     assert.equal((svg.match(/data-chart="language-mix"/g) ?? []).length, 3);
     assert.equal((svg.match(/data-panel=/g) ?? []).length, 1);
     assert.equal((svg.match(/<rect [^>]+stroke="#/g) ?? []).length, 1);
-    assert.equal((svg.match(/Refreshed /g) ?? []).length, 1);
+    assert.equal((svg.match(card.github.stale ? /Stale · /g : /Refreshed /g) ?? []).length, 1);
     const marks = [...svg.matchAll(/data-tool="([^"]+)"/g)].map(m => m[1]);
     assert.deepEqual(marks, displayed);
     assert.equal(marks.length, 13);
@@ -302,7 +313,7 @@ for (const compact of [false, true]) {
 
 test('the export guard rejects changed viewBoxes, bad coordinates, out-of-bounds shapes and ink collisions', () => {
   const svg = renderProfileSvg(card);
-  const size = { width: 1200, height: 1600 };
+  const size = { width: 1200, height: 1568 };
   const duplicate = svg.match(/<path aria-label="[^"]+"[^>]*\/>/)[0];
   assert.throws(() => checkSvg(svg.replace('viewBox="0 0 1200', 'viewBox="0 0 999'), size), /viewBox/);
   assert.throws(() => checkSvg(svg.replace('cx="', 'cx="NaN'), size), /Invalid SVG/);

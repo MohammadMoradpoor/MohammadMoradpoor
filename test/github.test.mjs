@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { headlineSeries } from '../scripts/lib/charts.mjs';
+import { snapshotSchema } from '../scripts/lib/config.mjs';
 import { GitHubUnavailable, collectGitHub } from '../scripts/lib/github.mjs';
 
 const now = new Date('2026-03-04T03:00:00Z');
@@ -106,6 +108,24 @@ test('the latest attempt of each run determines its outcome, regardless of respo
     const snapshot = await collectGitHub(login, now, api);
     assert.equal(snapshot.weeks.reduce((n, week) => n + week.runs, 0), 1);
     assert.deepEqual(snapshot.health, { profileRuns: 1, completed: 1, passed: 1 });
+  }
+});
+
+test('other public Actions affect the panel but never expand the profile chart', async () => {
+  const run = { id: 10, created_at: event, status: 'completed', run_attempt: 1, conclusion: 'success' };
+  for (const profileRuns of [0, 1]) {
+    const api = fixture({ repos: [repo(login), repo('app')], extras: {
+      '/repos/fixture/fixture/actions/runs': { total_count: profileRuns, workflow_runs: profileRuns ? [run] : [] },
+      '/repos/fixture/app/actions/runs': { total_count: 1, workflow_runs: [{ ...run, id: 11 }] },
+    } });
+    const github = await collectGitHub(login, now, api);
+    assert.equal(github.health.passed, 1 + profileRuns);
+    assert.equal(github.weeks[3].runs, 1 + profileRuns);
+    const chart = headlineSeries({ github, headline: { source: 'GITHUB_API', metric: 'runs' } });
+    assert.equal(chart.detail, 'Public workflow runs · Profile repository only');
+    assert.equal(chart.values[3], profileRuns);
+    assert.throws(() => snapshotSchema.parse({ ...github, profileWeeks: github.weeks.map(w => w.runs) }));
+    assert.throws(() => snapshotSchema.parse({ ...github, profileWeeks: [profileRuns] }));
   }
 });
 

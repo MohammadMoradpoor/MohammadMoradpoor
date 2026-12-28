@@ -86,6 +86,13 @@ const health = z.strictObject({
   completed: count, passed: count, profileRuns: count,
 }).refine(h => h.passed <= h.completed, 'More passes than completed workflow runs');
 
+// This is the entire public contract of the authenticated collector. Its
+// window and observation time are shared with the enclosing snapshot.
+export const activitySchema = z.strictObject({
+  coverage: z.enum(['public_private', 'accessible']),
+  commits: count, pullRequests: count, workflows: count, completed: count, passed: count,
+}).refine(a => a.passed <= a.completed, 'Invalid activity totals');
+
 export const snapshotSchema = z.strictObject({
   source: z.literal('GITHUB_API'),
   login,
@@ -93,12 +100,17 @@ export const snapshotSchema = z.strictObject({
   repositories: z.array(repo).refine(rows => unique(rows.map(r => r.name)), 'Duplicate repository'),
   weeks: z.array(week).length(weekCount),
   health: health.nullable(),
+  profileWeeks: z.array(count).length(weekCount).optional(),
+  activity: activitySchema.optional(),
+  stale: z.literal(true).optional(),
 }).refine(s => Number.isFinite(Date.parse(s.generatedAt)) && s.weeks.every((w, i) =>
   w.start === isoDay(windowDates(s.generatedAt).start + i * 7 * day)), 'Expected 12 consecutive complete UTC weeks')
   .refine(s => ['reviews', 'releases', 'runs'].every(key =>
     s.weeks.every(w => (w[key] === null) === (s.weeks[0][key] === null))), 'Incomplete series')
   .refine(s => {
-    if (s.health === null) return s.weeks.every(w => w.runs === null);
+    if (s.health === null) return !s.profileWeeks && s.weeks.every(w => w.runs === null);
+    if (s.profileWeeks && (s.profileWeeks.some((n, i) => n > s.weeks[i].runs)
+      || s.profileWeeks.reduce((n, value) => n + value, 0) !== s.health.profileRuns)) return false;
     const runs = s.weeks.reduce((n, w) => n + w.runs, 0);
     return s.weeks.every(w => w.runs !== null) && s.health.completed <= runs && s.health.profileRuns <= runs;
   }, 'Workflow health does not match run counts');

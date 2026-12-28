@@ -1,6 +1,28 @@
 # Profile generator audit
 
-## Design freeze · 28 December 2026
+## Footer spacing and optional account activity · 28 December 2026
+
+The reference was the saved working tree corresponding to `6be169b`. Both JSON inputs, bundled font files, icon sources, palette, landscape and radar rules retained their hashes. [Data sources and owner setup](RANKING.md) describe the two collection paths.
+
+The first gap runs from the outer panel stroke to the top of the rule. The second runs from the bottom of the rule to the first title outline. Trials compared 25%, 30%, 35% and 40% reductions of the first gap with 20–30% reductions of the second. The selected offsets leave about 40 units above the rule and keep the title farther from the rule than from the tools below it. On mobile, moving the footer 28 units also eliminated the three one-level raster differences observed at 27 units.
+
+| Layout | Panel to rule | Rule to title | SVG size | PNG size |
+| --- | --- | --- | --- | --- |
+| Desktop | 61.25 → 40.25 (34.3%) | 44.68 → 33.68 (24.6%) | 1200 × 1600 → 1200 × 1568 | 2400 × 3136 |
+| Mobile | 59 → 41 (30.5%) | 40.87 → 30.87 (24.5%) | 600 × 2760 → 600 × 2732 | 1200 × 5464 |
+
+| Check | Result | Observation |
+| --- | --- | --- |
+| Aligned comparison | PASS | Compared the original and current RGBA pixels at 2× in both themes. The desktop rule moved up 21 units and the footer moved up 32. Mobile offsets were 18 and 28. Removed rows contained only the canvas. Zero other pixels changed. Normalizing the corresponding dimensions and translations also reproduced all four SVGs exactly. |
+| Public refresh | PASS | An isolated, unauthenticated refresh matched the saved public JSON and all eight exports. The 5 October through 27 December UTC window contained 56 public profile runs, with 56 successes among 56 completed runs across eligible public originals. The chart uses only the profile series even when other repositories run workflows. |
+| Privacy and recovery | PASS | Mocked CLI runs exercised public, limited, combined, partial-error, missing-secret and recovery states. Tests checked credential isolation, restricted counts, identity, pagination, retry outcomes, stale dates and synthetic identifiers in logs and exports. PNGs contained only IHDR, IDAT and IEND chunks. |
+| Responsive layout | PASS | Local Chromium used the README picture element and the previously measured GitHub content widths. The correct variant and dimensions loaded at 320, 375, 390, 430, 768, 1024, 1048, 1049, 1280 and 1440 px for both themes and all three scopes. At a 320 px viewport, fine text can require zoom in the 238 px image. |
+| Chart and stack semantics | PASS | Radar axes matched 4, 4, 3, 3 and 3 of five evidence checks. Project curves rank curated language shares. The owner's stack specifies LangChain. Docker and Kubernetes appear only in infrastructure. |
+| Validation | PASS | 70 tests passed. Schema, lint, build, XML references, PNG structure and the strict release audit passed. Repeat builds and a clean offline install reproduced all eight files byte for byte. |
+| Private access and publication | NOT VERIFIED | No live user credential was available. The checked outputs remain public. No workflow dispatch or push was performed. |
+| Type checking | NOT APPLICABLE | No separate type-checking command is configured. |
+
+## Earlier design freeze · 28 December 2026
 
 The reference for this check was revision `00237de` with the same saved data, fonts, Node 22.15.0 and Resvg 2.6.2. The [methodology](RANKING.md) describes the data sources, time windows and limits.
 

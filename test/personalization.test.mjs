@@ -80,8 +80,15 @@ test('publishing stays on the profile master branch and stages only generated ta
   assert.deepEqual(staged, ['data/public-profile.json', 'assets/public-builder-profile.svg', 'assets/public-builder-profile-dark.svg',
     ...['', '-dark', '-mobile', '-mobile-dark'].map(s => 'assets/public-builder-profile' + s + '.png')]);
   assert.match(publish, /git diff --cached --quiet/);
-  assert.match(publish, /npm run check[\s\S]*npm run update[\s\S]*node --test test\/svg\.test\.mjs[\s\S]*git add[\s\S]*npm run build[\s\S]*git diff --exit-code/);
+  assert.match(publish, /npm run check[\s\S]*node scripts\/update-profile\.mjs[\s\S]*node --test test\/svg\.test\.mjs[\s\S]*git add[\s\S]*npm run build[\s\S]*git diff --exit-code/);
+  assert.match(publish, /persist-credentials: false/);
+  const privileged = publish.split('      - name: ').filter(s => s.includes('PROFILE_ACTIVITY_TOKEN'));
+  assert.equal(privileged.length, 1);
+  assert.match(privileged[0], /run: node scripts\/update-profile\.mjs/);
+  assert.doesNotMatch(privileged[0], /git push|npm ci|git add/);
+  assert.doesNotMatch(publish, /pull_request|pull_request_target/);
   const check = await read('.github/workflows/check-profile.yml');
+  assert.doesNotMatch(check, /PROFILE_ACTIVITY_TOKEN/);
   assert.match(check, /npm run verify/);
   assert.match(check, /persist-credentials: false/);
   assert.match(check, /git diff --exit-code/);
