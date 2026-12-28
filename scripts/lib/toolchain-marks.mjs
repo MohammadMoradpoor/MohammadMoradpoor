@@ -21,14 +21,14 @@ const marks = {
   Qdrant: local('qdrant.svg'),
   Linux: local('linux.svg'),
   AWS: themed('aws'),
-  Docker: themed('docker'),
+  Docker: local('docker.svg'),
   Kubernetes: local('kubernetes.svg'),
 };
 
 // Sizes refer to the visible symbol. Account for the transparent margins of
 // the full artboards by moving and scaling the entire source, with no crop.
 const optical = {
-  Go: 1.62, TypeScript: .95, Temporal: 1.08, MCP: 1.02,
+  Go: 1.8, TypeScript: .92, Temporal: 1.1, MCP: .98,
   PyTorch: 1.05, LiveKit: .91, LangChain: .98, Qdrant: 1.02,
   Linux: 1.06, AWS: 1.34, Kubernetes: 1.04,
 };
@@ -52,12 +52,18 @@ function artwork(name, size, t) {
   return { width: symbol * width, at: (cx, cy = 0) => group(cx, cy, svg, attrs) };
 }
 
-export function primaryMarks(tools, t, compact) {
+export function primaryMarks({ primary, infrastructure }, t, compact) {
+  // Repeat the two container tools in the strip without duplicating the
+  // configured inventory. Use visible widths, including Go's speed lines.
+  const containers = infrastructure.filter(name => name === 'Docker' || name === 'Kubernetes');
+  const tools = primary.toSpliced(3, 0, ...containers);
+  const size = compact ? 35 : 40;
+  const gap = compact ? 14 : 22;
   let left = 0;
   return tools.map(name => {
-    const mark = artwork(name, compact ? 40 : 38, t);
+    const mark = artwork(name, name === 'Docker' ? size * 1.3 : size, t);
     const svg = mark.at(left + mark.width / 2);
-    left += mark.width + 22;
+    left += mark.width + gap;
     return svg;
   }).join('');
 }
@@ -69,7 +75,7 @@ export function platformMarks(tools, width, t, compact) {
   const center = compact ? -18 : -10.5;
   return tools.map((name, i) => {
     const x = cell * (i + .5);
-    const size = name === 'Docker' ? (compact ? 75 : 56) : (compact ? 48 : 45);
+    const size = name === 'Docker' ? (compact ? 64 : 50) : (compact ? 48 : 45);
     return artwork(name, size, t).at(x, center)
       + text(x, compact ? 58 : 49, name, compact ? 21 : 19, t.ink, { align: 'center', max: cell - 6 });
   }).join('');

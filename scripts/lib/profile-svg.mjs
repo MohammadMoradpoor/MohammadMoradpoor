@@ -34,7 +34,7 @@ function identity(p, { width, margin: x }, compact, t) {
       { face: 'serif', tracking: -1, max: available - advance - gap, min: 32 })
     + text(x, compact ? 105 : 142, p.positioning, compact ? 20 : 22.5, t.body,
       { max: available, tracking: compact ? -.4 : -.25, min: compact ? 19 : 20 })
-    + group(x, compact ? 166 : 199, primaryMarks(p.stack.primary, t, compact)) + '</g>';
+    + group(x, compact ? 152 : 199, primaryMarks(p.stack, t, compact)) + '</g>';
 }
 
 function projects(p, width, compact, t) {
@@ -77,7 +77,7 @@ export function publicActivity({ repositories, weeks, health, generatedAt }) {
   return [
     ['commit', 'Commits', summarize(weeks.map(w => w.commits)).total, 'Public commits by author date · ' + period],
     ['pr', 'PRs', summarize(weeks.map(w => w.pullRequests)).total, 'Public pull requests opened · ' + period],
-    ['workflow', 'Active workflows now', workflows, 'Active workflow definitions at refresh · ' + date(generatedAt) + ' UTC'],
+    ['workflow', 'Active workflows', workflows, 'Active workflow definitions at refresh · ' + date(generatedAt) + ' UTC'],
     ['check', 'Runs passed', passed, 'Successful / completed runs created · ' + period],
   ];
 }

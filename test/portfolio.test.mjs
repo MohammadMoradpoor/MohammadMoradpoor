@@ -10,17 +10,22 @@ import { deriveRadar, scoreCoverage } from '../scripts/lib/radar.mjs';
 const { github, ...profile } = await readCard();
 const card = { ...profile, github };
 
-test('language shares preserve tenths and the sparkline includes every observation', () => {
+test('language curves match the caption buckets and retain all source shares in their titles', () => {
   const small = [{ name: 'Go', percentage: 99.9 }, { name: 'Shell', percentage: .1 }];
   for (const languages of [...profile.projects.map(p => p.languages), small]) {
     const labels = languageSummary(languages);
     const tenths = [...labels.matchAll(/([\d.]+)%/g)].reduce((n, m) => n + Number(m[1]) * 10, 0);
     assert.equal(tenths, 1000);
     const graph = sparkline(languages, 94, THEMES.dark);
-    assert.equal(graph.match(/<circle/g).length, languages.length);
+    assert.doesNotMatch(graph, /<circle/);
+    const strokes = [...graph.matchAll(/<path d="([^"]+)" fill="none" stroke=/g)];
+    assert.equal(strokes.length, 1);
+    const shares = [...labels.matchAll(/([\d.]+)%/g)].map(m => Number(m[1])).sort((a, b) => a - b);
+    assert.equal(strokes[0][1], curve(shares, 94, 31, 100).d);
     for (const lang of languages) assert.ok(graph.includes(lang.name + ' ' + lang.percentage.toFixed(1) + '%'));
   }
   assert.equal(languageSummary(small), 'Go 99.9% · Shell 0.1%');
+  assert.match(sparkline([{ name: 'Go', percentage: 100 }], 94, THEMES.dark), /<circle cx="47" cy="0"/);
 });
 
 test('Go may be configured in any private mix and is never inferred from the stack', () => {
@@ -123,6 +128,7 @@ test('long provenance fits with large totals and deltas in both layouts', () => 
 
 test('workflow inventory has a snapshot date distinct from the complete event window', () => {
   const rows = publicActivity({ ...github, generatedAt: '2024-03-01T00:00:00Z' });
+  assert.deepEqual(rows.map(row => row[1]), ['Commits', 'PRs', 'Active workflows', 'Runs passed']);
   for (const [shape, , , scope] of rows) {
     assert.ok(scope.includes(shape === 'workflow' ? 'at refresh · 01 Mar 2024 UTC' : '08 Dec 2023 – 29 Feb 2024 UTC'), scope);
   }

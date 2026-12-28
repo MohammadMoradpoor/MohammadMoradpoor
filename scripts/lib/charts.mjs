@@ -10,13 +10,18 @@ const sum = values => values.reduce((a, b) => a + b, 0);
 
 // Keep the two largest shares and any measured Go share. Combine only the
 // remaining entries, in integer tenths, so that the displayed sum is exact.
-export function languageSummary(languages) {
+function languageMix(languages) {
   const ranked = [...languages].sort((a, b) => b.percentage - a.percentage);
   const named = ranked.filter((l, i) => ranked.length <= 3 || i < 2 || l.name === 'Go');
-  const labels = named.map(l => `${l.name} ${l.percentage.toFixed(1)}%`);
   const other = sum(ranked.filter(l => !named.includes(l)).map(l => l.percentage * 10));
-  if (other) labels.push(`Other ${(other / 10).toFixed(1)}%`);
-  return labels.join(' · ');
+  if (other) named.push({ name: 'Other', percentage: other / 10 });
+  return named;
+}
+
+const shareLabel = l => `${l.name} ${l.percentage.toFixed(1)}%`;
+
+export function languageSummary(languages) {
+  return languageMix(languages).map(shareLabel).join(' · ');
 }
 
 // Monotone cubic Hermite interpolation on evenly spaced observations.
@@ -45,12 +50,14 @@ function area(d, width, height, t, weight) {
 }
 
 export function sparkline(languages, width, t) {
-  const mix = [...languages].sort((a, b) => a.percentage - b.percentage);
-  const title = mix.map(l => l.name + ' ' + l.percentage.toFixed(1) + '%').join(' · ');
+  // Plot the same buckets as the caption. Keep the ungrouped measurements
+  // inspectable without drawing a row of dots for nearly identical shares.
+  const mix = languageMix(languages).sort((a, b) => a.percentage - b.percentage);
+  const title = 'Language shares, smallest to largest · ' + mix.map(shareLabel).join(' · ')
+    + (mix.length < languages.length ? ' · Full breakdown · ' + languages.map(shareLabel).join(' · ') : '');
   const { d, points } = curve(mix.map(l => l.percentage), width, 31, 100);
-  return `<g data-chart="language-mix"><title>Language shares, smallest to largest · ${escapeXml(title)}</title>
-    ${mix.length > 1 ? area(d, width, 31, t, 2.5) : ''}
-    ${points.map(([x, y]) => dot(mix.length === 1 ? width / 2 : x, y, 2.6, t.blue)).join('')}</g>`;
+  return `<g data-chart="language-mix"><title>${escapeXml(title)}</title>
+    ${mix.length > 1 ? area(d, width, 31, t, 2.5) : dot(width / 2, points[0][1], 2.6, t.blue)}</g>`;
 }
 
 export function summarize(values) {

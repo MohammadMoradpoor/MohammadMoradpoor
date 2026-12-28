@@ -42,18 +42,30 @@ test('identity and architecture edits reach escaped SVG paths', async () => {
   assert.doesNotMatch(svg, /<C>|A & "B"/);
 });
 
-test('README serves both sizes and themes with links to the product, methodology and account', async () => {
+test('README serves the four PNG variants and links to the product and account', async () => {
   const readme = await read('README.md');
   assert.equal(readme.match(/<picture>/g).length, 1);
   assert.ok(readme.includes(profile.positioning));
-  assert.match(readme, /prefers-color-scheme: dark\) and \(max-width: 600px\)" srcset="[^"]+mobile-dark.png"/);
-  for (const suffix of ['', '-dark']) assert.ok(readme.includes(`./assets/public-builder-profile${suffix}.svg`));
-  for (const suffix of ['', '-mobile', '-dark', '-mobile-dark']) {
-    assert.ok(readme.includes(`./assets/public-builder-profile${suffix}.png`));
-  }
-  for (const link of ['RANKING.md', 'https://www.matruno.com/', 'https://www.linkedin.com/in/mohammad-moradpoor',
+  const sources = [...readme.matchAll(/<source media="([^"]+)" srcset="([^"]+)"/g)];
+  assert.deepEqual(sources.map(m => m.slice(1)), [
+    ['(prefers-color-scheme: dark) and (max-width: 600px)', './assets/public-builder-profile-mobile-dark.png'],
+    ['(max-width: 600px)', './assets/public-builder-profile-mobile.png'],
+    ['(prefers-color-scheme: dark)', './assets/public-builder-profile-dark.png'],
+  ]);
+  assert.ok(readme.includes('<img src="./assets/public-builder-profile.png"'));
+  for (const link of ['https://www.matruno.com/', 'https://www.linkedin.com/in/mohammad-moradpoor',
     'https://github.com/MohammadMoradpoor?tab=repositories']) assert.ok(readme.includes(link));
   assert.doesNotMatch(readme, /ClinMira-AI|nexus-ai|example\.com/);
+});
+
+test('standalone SVG exports retain their telemetry description and methodology', async () => {
+  for (const suffix of ['', '-dark']) {
+    const svg = await read(`assets/public-builder-profile${suffix}.svg`);
+    assert.ok(svg.includes('<desc id="description">'));
+    assert.ok(svg.includes('data-source="GITHUB_API"'));
+    assert.ok(svg.includes('data-source="CONFIGURED"'));
+  }
+  assert.ok((await read('RANKING.md')).includes('assets/public-builder-profile-dark.svg'));
 });
 
 test('publishing stays on the profile master branch and stages only generated targets', async () => {

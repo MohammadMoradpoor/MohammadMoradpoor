@@ -1,148 +1,130 @@
 import { group, round } from './svg.mjs';
 
-// The two edges and underside of the deck converge at the same point on the
-// horizon. The hill crests meet the underside, including its changing depth.
 const horizonY = 293;
-const distance = x => x - 448;
-const back = x => round(horizonY - distance(x) * .214);
-const front = x => round(horizonY - distance(x) * .2);
-const base = x => round(horizonY - distance(x) * .189);
-const left = 586;
-const right = 1126;
-// Seen obliquely, the opposite corners meet the banks at different points.
-const leftBack = left - 14;
-const rightBack = right + 26;
-const far = { x: 701, height: 111 };
-const near = { x: 958, height: 224 };
+const road = 111;
+const saddle = 231;
+const far = 1.79;
+const near = 1;
+const left = 3.5;
+const right = .79;
 
-function banks(c) {
-  return `<g data-scene="banks" fill="${c.bank}" stroke-linejoin="round">
-    <path data-bank="left" d="M122 293C268 293 351 282 411 273S490 245 534 254Q557 259 ${leftBack} ${back(leftBack)}
-      L${left} ${base(left)}Q609 274 618 283T649 293" stroke="url(#waterline)" stroke-width="1.25"/>
-    <path data-bank="right" d="M1017 293C1046 282 1053 258 1076 234S1099 192 ${right} ${base(right)}
-      L${rightBack} ${back(rightBack)}Q1176 128 1201 126V293" stroke="${c.wire}" stroke-opacity=".63" stroke-width="1.25"/>
-  </g>`;
-}
-
-// Each tower is a pair of posts. The nearer one occludes the road surface.
-function post(tower, side) {
-  const { x, height } = tower;
-  const scale = height / near.height;
+// A station is camera depth along the span. Across runs from the front
+// cable plane (0) to the back (1). Both vanishing points lie on the water.
+function project(station, across, height) {
+  const offset = across * .062;
+  const depth = station + offset;
   return {
-    x: round(x + side * 23 * scale),
-    y: round(horizonY - height - side * 6 * scale),
-    scale,
+    x: round(340 + (615 + 1600 * offset) / depth),
+    y: round(horizonY - height / depth),
   };
 }
 
-function pier({ x, y, scale }, c, compact) {
-  const foot = round((horizonY - y) / scale);
-  return `<g transform="translate(${x} ${y}) scale(${round(scale)})" stroke-width="${compact ? 2 : 1.45}">
-    <path d="M-7 ${foot}L-5 3L0 0L5 3L7 ${foot}Z" fill="${c.steel}"/>
-    <path d="M-7 ${foot}L-5 3L0 0L-1 ${foot}Z" fill="${c.facet}" stroke="none"/>
-    <path d="M-1 ${foot}L0 1" stroke="${c.rim}" opacity=".78"/>
-    <path d="M-10 ${foot}h20" stroke-width="2"/>
+const point = ({ x, y }) => `${x} ${y}`;
+const line = (...points) => 'M' + points.map(point).join('L');
+
+// Project each face separately. The narrowing legs, crossbeams and plinths
+// meet at the same station, including the undersides visible from the water.
+function solid(z, center, bottom, top, halfDepth, halfWidth, taper = 1) {
+  function corners(h, scale) {
+    const back = z + halfDepth * scale;
+    const front = z - halfDepth * scale;
+    const a = center - halfWidth * scale;
+    const b = center + halfWidth * scale;
+    return [project(back, a, h), project(front, a, h), project(front, b, h), project(back, b, h)];
+  }
+  const [a, b, c, d] = corners(bottom, 1);
+  const [e, f, g] = corners(top, taper);
+  const underside = bottom > 0 ? `<path d="${line(a, b, c, d)}Z" fill="url(#underside)"/>` : '';
+  return `${underside}<path d="${line(a, e, f, b)}Z" fill="url(#litSteel)"/>
+    <path d="${line(b, f, g, c)}Z" fill="url(#steel)"/>
+    <path d="${line(b, f, g)}" fill="none" stroke="currentColor"/>`;
+}
+
+function tower(z, across) {
+  const beams = across === 1 ? solid(z, .5, 211, 221, .005, .5)
+    + solid(z, .5, 148, 159, .005, .5) : '';
+  return `<g data-tower="${z === far ? 'far' : 'near'}">
+    ${solid(z, across, 0, saddle + 1, .008, .092, .7)}
+    ${solid(z, across, 0, 8, .012, .135)}
+    ${beams}</g>`;
+}
+
+function cables(across, compact, c) {
+  // Sample a parabolic suspension cable in world space. Each quadratic
+  // passes through its projected midpoint and ends exactly at a hanger.
+  function span(start, end, h1, h2, sag, divisions) {
+    const count = compact ? divisions / 2 : divisions;
+    const station = t => start + (end - start) * t;
+    const cable = t => project(station(t), across, h1 + (h2 - h1) * t - 4 * sag * t * (1 - t));
+    let a = cable(0);
+    let curve = line(a);
+    let hangers = '';
+    for (let i = 1; i <= count; i++) {
+      const t = i / count;
+      const b = cable(t);
+      const mid = cable((i - .5) / count);
+      const x = round(2 * mid.x - (a.x + b.x) / 2);
+      const y = round(2 * mid.y - (a.y + b.y) / 2);
+      curve += `Q${x} ${y} ${point(b)}`;
+      if (i < count) hangers += line(b, project(station(t), across, road));
+      a = b;
+    }
+    return `<path d="${curve}" stroke-width="${compact ? 2.7 : 1.85}"/>
+      <path d="${hangers}" stroke-width="${compact ? 1.9 : 1.15}" opacity=".58"/>`;
+  }
+  return `<g data-cables="${across}" fill="none" stroke="${across ? c.wire : c.rim}" opacity="${across ? .62 : .95}">
+    ${span(left, far, road, saddle, 17, 14)}
+    ${span(far, near, saddle, saddle, 92, 20)}
+    ${span(near, right, saddle, road, 17, 8)}
   </g>`;
 }
 
-function crossbeams(tower, c) {
-  const { x, height } = tower;
-  return `<g transform="translate(${x} ${horizonY - height}) scale(${round(height / near.height)})">
-    <path d="M-23 12L23 0V7L-23 19Z M-23 74L23 66V76L-23 84Z" fill="${c.steel}"/>
-    <path d="M-18 20L18 55M-18 61L17 11" opacity=".6"/>
-  </g>`;
-}
-
-function span(a, b, sag, count, edge, compact) {
-  const mid = round((a.x + b.x) / 2);
-  const control = round((a.y + b.y) / 2 + 2 * sag);
-  const cable = `M${a.x} ${a.y}Q${mid} ${control} ${b.x} ${b.y}`;
-  let hangers = '';
-  for (let i = 1; i < count; i++) {
-    const t = i / count;
-    const x = round(a.x + t * (b.x - a.x));
-    const y = round(a.y * (1 - t) ** 2 + 2 * control * t * (1 - t) + b.y * t ** 2);
-    if (y < edge(x)) hangers += `M${x} ${y}V${edge(x)}`;
-  }
-  return `<path d="${cable}" stroke-width="${compact ? 2.2 : 1.65}"/><path d="${hangers}" opacity=".62"/>`;
-}
-
-function cables(side, compact) {
-  const edge = side === -1 ? back : front;
-  const start = side === -1 ? leftBack : left;
-  const end = side === -1 ? rightBack : right;
-  const a = post(far, side);
-  const b = post(near, side);
-  const counts = compact ? [4, 10, 6] : [8, 20, 10];
-  if (side === -1) {
-    // Keep the rear cable visible without doubling the density of hangers.
-    for (let i = 0; i < counts.length; i++) counts[i] /= 2;
-  }
-  return `<g opacity="${side === -1 ? .64 : .96}" stroke-width="${compact ? 1.5 : 1.05}">
-    ${span({ x: start, y: edge(start) }, a, 10, counts[0], edge, compact)}
-    ${span(a, b, 66, counts[1], edge, compact)}
-    ${span(b, { x: end, y: edge(end) }, 10, counts[2], edge, compact)}
+function deck(c, compact) {
+  // Extend the approaches into the hills beyond the two cable anchorages.
+  const edge = (across, height) => [project(4.35, across, height), project(.7, across, height)];
+  const top = edge(0, road);
+  const bottom = edge(0, road - 7);
+  const rear = edge(1, road - 7);
+  return `<g data-deck="span">
+    <path data-deck="underside" d="${line(...bottom, rear[1], rear[0])}Z" fill="url(#underside)"/>
+    <path data-deck="edge" d="${line(...top, bottom[1], bottom[0])}Z" fill="url(#steel)"/>
+    <path d="${line(...rear)}" stroke="${c.wire}" opacity=".46"/>
+    <path d="${line(...bottom)}" stroke="${c.wire}" stroke-width="${compact ? 1.6 : 1}"/>
+    <path d="${line(...top)}" stroke="${c.rim}" stroke-width="${compact ? 2.7 : 1.8}"/>
   </g>`;
 }
 
 function bridge(c, compact) {
-  return `<g data-scene="bridge" opacity=".94" fill="none" stroke="${c.wire}" stroke-width="${compact ? 1.6 : 1.15}" stroke-linecap="round" stroke-linejoin="round">
-    ${cables(-1, compact)}
-    ${crossbeams(far, c)}${crossbeams(near, c)}
-    ${pier(post(far, -1), c, compact)}${pier(post(near, -1), c, compact)}
-    <path data-deck="surface" d="M${leftBack} ${back(leftBack)}L${rightBack} ${back(rightBack)}L${right} ${front(right)}L${left} ${front(left)}Z" fill="${c.steel}"/>
-    <path data-deck="edge" d="M${leftBack} ${back(leftBack)}L${left} ${base(left)}L${right} ${base(right)}L${rightBack} ${back(rightBack)}
-      L${right} ${front(right)}L${left} ${front(left)}Z" fill="${c.facet}"/>
-    <path d="M${left} ${front(left)}L${right} ${front(right)}" stroke="${c.rim}" stroke-width="1.4"/>
-    ${cables(1, compact)}
-    ${pier(post(far, 1), c, compact)}${pier(post(near, 1), c, compact)}
+  return `<g data-scene="bridge" color="${c.rim}" stroke-width="${compact ? 1.55 : .9}" stroke-linecap="round" stroke-linejoin="round">
+    ${cables(1, compact, c)}
+    ${tower(far, 1)}${tower(near, 1)}
+    ${solid(left, .5, 20, road, .035, .54)}
+    ${solid(right, .5, 20, road, .012, .54)}
+    ${deck(c, compact)}
+    ${cables(0, compact, c)}
+    ${tower(far, 0)}${tower(near, 0)}
   </g>`;
 }
 
-// Keep the deck and posts on the same vertical scale in the shallow water.
-const reflectionDepth = y => (horizonY - y) / 8;
-
-function reflectedPiers(tower) {
-  return [-1, 1].map(side => {
-    const { x, y, scale } = post(tower, side);
-    // The curved sides start at the footing and drift slightly with depth.
-    const depth = round(reflectionDepth(y));
-    return `<path transform="translate(${x} ${horizonY}) scale(${round(scale)} ${depth})"
-      d="M-7 0C-7 .18 -2 .2 -6 .36S-9 .68 -3 1H6C0 .68 1 .52 5 .36S7 .18 7 0Z"/>`;
-  }).join('');
+function banks(c) {
+  return `<g data-scene="banks" fill="${c.bank}" stroke="url(#waterline)" stroke-width="1.35">
+    <path data-bank="left" d="M0 293C133 293 217 286 303 279S426 252 483 261S539 293 605 293"/>
+    <path data-bank="right" d="M1040 293C1083 280 1077 210 1115 170S1177 137 1201 125V293"/>
+  </g>`;
 }
 
-function water(c, compact) {
-  const reflectedDeck = x => round(horizonY + reflectionDepth(front(x)));
-  return `<g data-scene="water" fill="none" stroke-linecap="round">
-    <defs>
-      <radialGradient id="reflectedLight" cx=".5" cy="0" r=".5" gradientTransform="scale(1 2)">
-        <stop stop-color="${c.water}" stop-opacity=".14"/>
-        <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
-      </radialGradient>
-      <linearGradient id="reflectedPier" x2="0" y2="1">
-        <stop stop-color="${c.water}" stop-opacity="${compact ? .4 : .34}"/>
-        <stop offset=".4" stop-color="${c.water}" stop-opacity=".13"/>
-        <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
-      </linearGradient>
-      <linearGradient id="ripples">
-        <stop stop-color="${c.water}" stop-opacity="0"/>
-        <stop offset=".32" stop-color="${c.water}" stop-opacity=".68"/>
-        <stop offset=".72" stop-color="${c.water}"/>
-        <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
-      </linearGradient>
-    </defs>
-    <path d="M480 ${horizonY}h720v32H480Z" fill="url(#reflectedLight)"/>
-    <path d="M${left} ${reflectedDeck(left)}L${right} ${reflectedDeck(right)}"
-      stroke="url(#ripples)" stroke-width="2.6" opacity=".11"/>
-    <g fill="url(#reflectedPier)">
-      ${reflectedPiers(far)}${reflectedPiers(near)}
-    </g>
-    <path d="M0 ${horizonY}H1200" stroke="url(#waterline)" stroke-width="${compact ? 2 : 1.3}"/>
-    <g stroke="url(#ripples)" stroke-width="${compact ? 2.35 : 1.3}">
-      <path d="M235 300C341 303 406 295 498 300S625 297 687 299S754 302 821 299S922 304 989 300S1094 298 1170 300" opacity=".38"/>
-      <path d="M387 308C448 303 529 314 602 308S734 311 794 310S868 304 945 308S1082 313 1200 305" opacity=".28"/>
-      <path d="M289 321C366 315 464 315 558 319S702 316 772 317S909 324 1006 318S1102 315 1147 317" opacity=".2"/>
+function water(compact) {
+  const reflections = [far, near].map(z => [0, 1].map(side => {
+    const { x } = project(z, side, 0);
+    return `<path transform="translate(${x} 0) scale(${round(1 / z)})" d="M-20 0H20V32H-20Z" fill="url(#reflection)"/>`;
+  }).join('')).join('');
+  return `<g data-scene="water" fill="none" transform="translate(0 ${horizonY})">
+    <path d="M0 0H1200V33H0Z" fill="url(#water)"/>
+    ${reflections}
+    <path d="M0 0H1200" stroke="url(#waterline)" stroke-width="${compact ? 2.5 : 1.5}"/>
+    <g stroke="url(#ripples)" stroke-width="${compact ? 2.5 : 1.45}">
+      <path d="M0 8C302 8 402 5 569 8S748 5 883 8S1058 6 1200 8"/>
+      <path d="M0 18C279 18 487 22 647 18S884 22 997 18S1116 17 1200 19" opacity=".55"/>
     </g>
   </g>`;
 }
@@ -153,23 +135,45 @@ export function horizon(compact, theme) {
   const c = theme.skyline;
   return `<defs>
     <radialGradient id="sky">
-      <stop stop-color="${c.sky}" stop-opacity=".36"/><stop offset="1" stop-color="${c.sky}" stop-opacity="0"/>
+      <stop stop-color="${c.sky}" stop-opacity=".65"/><stop offset="1" stop-color="${c.sky}" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="litSteel" x2="0" y2="1">
+      <stop stop-color="${c.rim}"/><stop offset=".4" stop-color="${c.wire}"/><stop offset="1" stop-color="${c.steel}"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="${c.wire}"/><stop offset=".35" stop-color="${c.steel}"/><stop offset="1" stop-color="${c.facet}"/>
+    </linearGradient>
+    <linearGradient id="underside">
+      <stop stop-color="${c.facet}"/><stop offset="1" stop-color="${c.bank}"/>
+    </linearGradient>
     <linearGradient id="waterline" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
+      <stop stop-color="${c.water}" stop-opacity=".24"/>
+      <stop offset=".69" stop-color="${c.water}" stop-opacity=".66"/>
+      <stop offset="1" stop-color="${c.water}" stop-opacity=".42"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="${c.water}" stop-opacity=".09"/>
+      <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="reflection" cy="0" gradientTransform="scale(1 2)">
+      <stop stop-color="${c.rim}" stop-opacity=".38"/>
+      <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ripples" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
       <stop stop-color="${c.water}" stop-opacity="0"/>
-      <stop offset=".55" stop-color="${c.water}" stop-opacity=".59"/>
-      <stop offset="1" stop-color="${c.water}" stop-opacity=".4"/>
+      <stop offset=".7" stop-color="${c.water}" stop-opacity=".39"/>
+      <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <!-- landscape -->
   <g aria-hidden="true" data-scene="bosphorus" transform="${compact ? 'translate(0 100) scale(.5)' : 'scale(1)'}">
-    <ellipse cx="944" cy="132" rx="659" ry="194" fill="url(#sky)"/>
-    ${banks(c)}
-    ${water(c, compact)}
+    <ellipse cx="890" cy="149" rx="598" ry="176" fill="url(#sky)"/>
     ${bridge(c, compact)}
+    ${banks(c)}
+    ${water(compact)}
     <g fill="${theme.blue}" data-scene="gulls">
-      ${group(850, 102, gull)}
-      <g transform="translate(788 133) scale(.78) rotate(18)">${gull}</g>
+      ${group(880, 75, gull)}
+      <g transform="translate(836 116) scale(.78) rotate(18)">${gull}</g>
     </g>
   </g><!-- /landscape -->`;
 }

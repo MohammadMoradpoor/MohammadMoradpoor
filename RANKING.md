@@ -11,7 +11,7 @@ Edit [data/profile.telemetry.json](data/profile.telemetry.json). Anyone can read
 | `source` | Keep `CONFIGURED`. |
 | `username`, `name`, `positioning` | GitHub identity and one concise sentence. The renderer adds the final period to the name. |
 | `headline.source`, `headline.metric` | Use `GITHUB_API` with `runs` or `commits` to plot a public series. See below for a curated series. |
-| `stack.primary[]`, `stack.ai[]`, `stack.infrastructure[]` | Order of the five identity marks, four AI tools and four infrastructure tools. Each appears exactly once. |
+| `stack.primary[]`, `stack.ai[]`, `stack.infrastructure[]` | Each tool appears once in the configuration. The header inserts Docker and Kubernetes from the infrastructure group after the first three primary marks. Both footer groups keep their configured order. |
 | `projects[].name`, `projects[].source`, `projects[].visibility` | The three named systems in display order. Keep `CONFIGURED` and `PRIVATE`. |
 | `projects[].focus`, `projects[].commit` | A short focus line and a documented commit timestamp in UTC. |
 | `projects[].languages[].name`, `projects[].languages[].percentage` | Positive source-size shares in tenths totaling exactly 100.0 for each system. |
@@ -20,7 +20,7 @@ Edit [data/profile.telemetry.json](data/profile.telemetry.json). Anyone can read
 
 The [strict schemas](scripts/lib/config.mjs) reject unknown properties, invalid dates, duplicate tools across the card, invalid shares and unsupported evidence keys. Projects with more than three entries show the largest two, any additional measured Go share and the balance under Other. The summary totals integer tenths. Stack choices are curated and never automatically add language shares or radar evidence.
 
-Each project sparkline plots the full list of language shares, smallest to largest, on a fixed 0–100% scale. Each dot represents one language. The adjacent date is the configured commit timestamp in UTC. The private records contain no historical activity series.
+Each project sparkline plots the shares in the caption, smallest to largest, on a fixed 0–100% scale. A single language gets one point. The standalone SVG tooltip includes the full breakdown when the caption groups languages under Other. The adjacent date is the configured commit timestamp in UTC. The private records contain no historical activity series.
 
 ## Headline and trend
 

@@ -6,11 +6,13 @@ import { Resvg } from '@resvg/resvg-js';
 import { rasterize } from '../scripts/lib/assets.mjs';
 import { readCard } from '../scripts/lib/config.mjs';
 import { renderProfileSvg } from '../scripts/lib/profile-svg.mjs';
-import { measure } from '../scripts/lib/svg.mjs';
+import { measure, text } from '../scripts/lib/svg.mjs';
 import { checkSvg, textBounds } from '../scripts/lib/bounds.mjs';
 import { THEMES } from '../scripts/lib/theme.mjs';
 
 const card = await readCard();
+const strip = ['Python', 'Go', 'TypeScript', 'Docker', 'Kubernetes', 'Temporal', 'MCP'];
+const displayed = [...strip, ...card.stack.ai, ...card.stack.infrastructure];
 
 test('the local artwork inventory matches the verified files and checksums', () => {
   const base = new URL('../assets/toolchain/', import.meta.url);
@@ -56,6 +58,27 @@ test('Inter KPIs use tabular digit advances', () => {
   assert.equal(new Set(widths).size, 1);
 });
 
+test('the pinned Inter and Source Serif faces produce stable glyph outlines', () => {
+  const sample = ['sans', 'medium', 'heading', 'bold', 'serif']
+    .map(face => text(0, 50, 'Mohammad Moradpoor. 0123456789', 36, '#fff', { face })).join('');
+  assert.equal(createHash('sha256').update(sample).digest('hex'),
+    'c62523ce5eecc8104a852b7102cc3527f36f3373f3b54313ef9e832312de3dad');
+});
+
+test('the Docker whale retains three distinct rows of containers over its hull', () => {
+  const file = new URL('../assets/toolchain/docker.svg', import.meta.url);
+  const { pixels, width } = new Resvg(readFileSync(file), { fitTo: { mode: 'width', value: 96 } }).render();
+  // Sample the cargo area left of the tail on the 24-unit artboard.
+  const runs = y => {
+    const row = Array.from({ length: 17 * width / 24 }, (_, x) => pixels[(y * width + x) * 4 + 3] > 127);
+    return row.filter((filled, x) => filled && !row[x - 1]).length;
+  };
+  assert.equal(runs(18), 1);
+  assert.equal(runs(29), 3);
+  assert.equal(runs(39), 5);
+  assert.equal(runs(60), 1);
+});
+
 // A viewBox can include transparent margins, especially for Temporal. Check
 // the visible symbol at its actual export size, ignoring the PSF shadow.
 function visibleBounds(image) {
@@ -79,7 +102,7 @@ for (const compact of [false, true]) {
   const width = compact ? 600 : 1200;
   const height = compact ? 2760 : 1600;
 
-  test(`${label} has one positioning line, unique tool marks and a single panel`, () => {
+  test(`${label} has one positioning line, a seven-mark strip and a single panel`, () => {
     assert.doesNotMatch(svg, /NaN|Infinity|undefined|<text\b|<script\b|href=(?!"data:image\/)|font-family/);
     assert.doesNotMatch(svg, /FIG_\d|stars|followers|builder index|GitRanks|Golang|ClinMira|nexus-ai/i);
     for (const heading of [
@@ -99,7 +122,7 @@ for (const compact of [false, true]) {
     assert.equal((svg.match(/<rect [^>]+stroke="#/g) ?? []).length, 1);
     assert.equal((svg.match(/Refreshed /g) ?? []).length, 1);
     const marks = [...svg.matchAll(/data-tool="([^"]+)"/g)].map(m => m[1]);
-    assert.deepEqual(marks, Object.values(card.stack).flat());
+    assert.deepEqual(marks, displayed);
     assert.equal(new Set(marks).size, 13);
     assert.doesNotMatch(svg, /<path aria-label="Go"/);
   });
@@ -110,11 +133,11 @@ for (const compact of [false, true]) {
         Python: 'python.svg', Go: 'go.svg', TypeScript: 'typescript.svg',
         Temporal: `temporal-${theme}.svg`, MCP: `mcp-${theme}.svg`,
         PyTorch: 'pytorch.svg', LiveKit: `livekit-${theme}.svg`, LangChain: `langchain-${theme}.svg`, Qdrant: 'qdrant.svg',
-        Linux: 'linux.svg', AWS: `aws-${theme}.svg`, Docker: `docker-${theme}.svg`, Kubernetes: 'kubernetes.svg',
+        Linux: 'linux.svg', AWS: `aws-${theme}.svg`, Docker: 'docker.svg', Kubernetes: 'kubernetes.svg',
       };
       const output = renderProfileSvg(card, { compact, theme });
       const marks = [...output.matchAll(/<g transform="translate\(([\d.]+) ([-\d.]+)\)" data-tool="([^"]+)"[^>]*>\s*<title>[^<]+<\/title>(<image[^>]+\/>)/g)];
-      assert.deepEqual(marks.map(m => m[3]), Object.values(card.stack).flat());
+      assert.deepEqual(marks.map(m => m[3]), displayed);
       assert.equal(output.match(/<image\b/g).length, marks.length);
       assert.equal(output.match(/href=/g).length, marks.length);
       let previousRight;
@@ -128,10 +151,14 @@ for (const compact of [false, true]) {
         assert.ok(Math.abs(box.x) <= 1 && Math.abs(box.y) <= 1, file);
         assert.ok(box.width >= 32 && box.width <= 76 && box.height >= 23 && box.height <= 52, file);
         const x = Number(cx) + box.x;
-        if (i < card.stack.primary.length) {
+        if (i < strip.length) {
           assert.equal(Number(cy), 0);
-          if (i) assert.ok(Math.abs(x - box.width / 2 - previousRight - 22) <= 1.5, file);
+          const size = compact ? 35 : 40;
+          const gap = compact ? 14 : 22;
+          assert.ok(Math.abs(box.height - size * (name === 'Go' ? .68 : 1)) <= 4, file);
+          if (i) assert.ok(Math.abs(x - box.width / 2 - previousRight - gap) <= 1.5, file);
           previousRight = x + box.width / 2;
+          assert.ok(previousRight <= (compact ? 368 : 456), file);
         } else {
           const cell = compact ? 136 : 130;
           assert.ok(Math.abs(x % cell - cell / 2) <= 1, file);
@@ -145,19 +172,35 @@ for (const compact of [false, true]) {
     }
   });
 
-  test(`${label} bridge ends follow both hill edges and the deck widens towards the viewer`, () => {
-    const path = id => svg.match(new RegExp(id + ' d="([^"]+)"'))[1].replace(/\s+L/g, 'L');
-    const edge = path('data-deck="edge"');
-    const surface = path('data-deck="surface"');
-    const [start, a, b, end] = edge.match(/[\d.]+ [\d.]+/g);
-    assert.ok(path('data-bank="left"').includes(start + 'L' + a));
-    assert.ok(path('data-bank="right"').includes(b + 'L' + end));
-    assert.ok(surface.startsWith('M' + start + 'L' + end));
-    const [x1, y1, x2, y2, x3, y3, x4, y4] = surface.match(/[\d.]+/g).map(Number);
-    const slope = (y1 - y2) / (x2 - x1);
-    assert.ok(slope > .18 && slope < .25);
-    const depth = (x, y) => y - (y1 - slope * (x - x1));
-    assert.ok(depth(x3, y3) > depth(x4, y4) && depth(x4, y4) > 0);
+  test(`${label} bridge widens from the horizon and both cable planes land on the deck`, () => {
+    const points = path => [...path.matchAll(/([\d.]+) ([\d.]+)/g)].map(m => m.slice(1).map(Number));
+    const [start, end, bottomRight, bottomLeft] = points(svg.match(/data-deck="edge" d="([^"]+)"/)[1]);
+    const underside = points(svg.match(/data-deck="underside" d="([^"]+)"/)[1]);
+    assert.deepEqual(underside.slice(0, 2), [bottomLeft, bottomRight]);
+    assert.ok(bottomRight[1] - end[1] > bottomLeft[1] - start[1]);
+    const slope = ([x, y]) => (293 - y) / (x - 340);
+    const aligned = (a, b) => Math.abs(slope(a) - slope(b)) < .00001;
+    assert.ok(aligned(start, end) && aligned(bottomLeft, bottomRight) && aligned(underside[2], underside[3]));
+    assert.ok(slope(start) > slope(bottomLeft) && slope(bottomLeft) > slope(underside[2]));
+    for (const side of [0, 1]) {
+      const plane = svg.split(`data-cables="${side}"`)[1].split('</g>')[0];
+      const paths = [...plane.matchAll(/<path d="([^"]+)"/g)].map(m => points(m[1]));
+      const [left, , span, , right] = paths;
+      assert.deepEqual(left.at(-1), span[0]);
+      assert.deepEqual(span.at(-1), right[0]);
+      assert.ok(start[0] < left[0][0] && right.at(-1)[0] < end[0]);
+      assert.ok(aligned(left[0], right.at(-1)));
+      if (!side) assert.ok(aligned(start, left[0]));
+      for (const i of [0, 2, 4]) {
+        const hangers = paths[i + 1];
+        assert.equal(hangers.length, paths[i].length - 3);
+        for (let j = 0; j < hangers.length; j += 2) {
+          const [top, base] = hangers.slice(j, j + 2);
+          assert.deepEqual(top, paths[i][j + 2]);
+          assert.ok(top[0] === base[0] && top[1] < base[1] && aligned(base, left[0]));
+        }
+      }
+    }
   });
 
   test(`${label} ink stays inside the canvas and no two text paths intersect`, () => {
@@ -175,6 +218,8 @@ for (const compact of [false, true]) {
     const light = renderProfileSvg(card, { compact, theme: 'light' });
     assert.deepEqual(textBounds(svg), textBounds(light));
     for (const [theme, output] of [['light', light], ['dark', svg]]) {
+      assert.ok(output.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"`));
+      assert.doesNotMatch(output, /<text\b|font-family/);
       const png = rasterize(output);
       assert.equal(png.readUInt32BE(16), width * 2);
       assert.equal(png.readUInt32BE(20), height * 2);
@@ -191,9 +236,16 @@ for (const compact of [false, true]) {
       assert.match(scene, /data-scene="bridge"/);
       assert.match(scene, /data-scene="gulls"/);
       assert.match(scene, /data-scene="water" fill="none"/);
-      assert.doesNotMatch(scene, /<circle|moon|crescent|halo|data-scene="shore"|<mask/i);
+      assert.match(scene, /d="M0 0H1200" stroke="url\(#waterline\)"/);
+      assert.doesNotMatch(scene, /<circle|moon|crescent|halo|silhouette|human|person|data-scene="shore"|<mask|<pattern|stroke-dasharray/i);
       const pixels = new Resvg(output, { font: { loadSystemFonts: false } }).render().pixels;
       const paper = Buffer.from(palette.paper.slice(1) + 'FF', 'hex');
+      // Both approach ends must disappear into the hills, including at half scale.
+      const bank = Buffer.from(palette.skyline.bank.slice(1) + 'FF', 'hex');
+      for (const [x, y] of [[484, 268], [1190, 142]]) {
+        const offset = compact ? width * (100 + y / 2) + x / 2 : width * y + x;
+        assert.ok(pixels.subarray(offset * 4, offset * 4 + 4).equals(bank), `${theme} exposed approach at ${x}`);
+      }
       function expectCanvas(x, y) {
         const i = (width * y + x) * 4;
         assert.ok(pixels.subarray(i, i + 4).equals(paper), `${theme} seam at ${x},${y}`);

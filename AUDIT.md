@@ -1,6 +1,10 @@
 # Profile generator audit
 
-## Continuous horizon revision
+## Bridge and telemetry rendering
+
+The [bridge](scripts/lib/horizon.mjs) projects both cable planes, tower faces and the deck from shared coordinates. The banks overlap the approaches. A continuous horizon, fading pier reflections and two smooth contours form the water. The [header](scripts/lib/toolchain-marks.mjs) repeats Docker and Kubernetes from the infrastructure group, using the classic blue whale in both locations. The [project curves](scripts/lib/charts.mjs) use the caption shares and retain the full measurements in SVG titles. The shorter “Active workflows” label keeps the snapshot date in its tooltip.
+
+## Previous continuous horizon revision
 
 I inspected the working tree, the last committed generator, both workflows, configuration, lockfile, font and icon assets, all tests and the four previous renders before making changes. The comparison target was `watermarked_img_12953649458843212078.jpg`. Neither `public-builder-profile.jpg` nor `public-builder-profile-dark_3.jpg` is in this repository. The observations below concern the SVGs and PNGs produced by the code. JPEG compression and any edits made outside the repository could not be assessed.
 
