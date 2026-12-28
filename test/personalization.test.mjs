@@ -46,10 +46,11 @@ test('README serves the four PNG variants and links to the product and account',
   const readme = await read('README.md');
   assert.equal(readme.match(/<picture>/g).length, 1);
   assert.ok(readme.includes(profile.positioning));
+  assert.ok(readme.includes('[Data sources](./RANKING.md)'));
   const sources = [...readme.matchAll(/<source media="([^"]+)" srcset="([^"]+)"/g)];
   assert.deepEqual(sources.map(m => m.slice(1)), [
-    ['(prefers-color-scheme: dark) and (max-width: 600px)', './assets/public-builder-profile-mobile-dark.png'],
-    ['(max-width: 600px)', './assets/public-builder-profile-mobile.png'],
+    ['(prefers-color-scheme: dark) and (max-width: 1048px)', './assets/public-builder-profile-mobile-dark.png'],
+    ['(max-width: 1048px)', './assets/public-builder-profile-mobile.png'],
     ['(prefers-color-scheme: dark)', './assets/public-builder-profile-dark.png'],
   ]);
   assert.ok(readme.includes('<img src="./assets/public-builder-profile.png"'));

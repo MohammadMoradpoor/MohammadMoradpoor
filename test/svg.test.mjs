@@ -107,6 +107,7 @@ for (const compact of [false, true]) {
     assert.doesNotMatch(svg, /FIG_\d|stars|followers|builder index|GitRanks|Golang|ClinMira|nexus-ai/i);
     for (const heading of [
       'Mohammad Moradpoor.', 'Top projects', 'Capability Radar', 'Capability &amp; Metrics',
+      'Curated language mix', 'Project evidence coverage',
       'Public activity', 'Runtime Architecture', 'Infrastructure &amp; Cloud', 'AI &amp; Machine Learning',
       'Platform stack &amp; production tooling',
       '@MohammadMoradpoor · Verified GitHub API + Curated Telemetry',
@@ -126,6 +127,20 @@ for (const compact of [false, true]) {
     assert.equal(marks.length, 13);
     assert.equal(new Set(marks).size, marks.length);
     assert.doesNotMatch(svg, /<path aria-label="Go"/);
+  });
+
+  test(`${label} exposes the telemetry description and resolves each local SVG reference`, () => {
+    assert.ok(svg.includes('aria-labelledby="title" aria-describedby="description"'));
+    const description = svg.match(/<desc id="description">([^<]+)<\/desc>/)[1];
+    assert.ok(description.includes(`Public repositories ${card.github.repositories.length}`));
+    assert.ok(description.includes('independent of time'));
+    for (const project of card.projects) assert.ok(description.includes(project.name));
+    for (const [, axis, score] of svg.matchAll(/aria-label="([^"]+) · (\d+)% evidence coverage/g)) {
+      assert.ok(description.includes(`${axis} ${score}%`));
+    }
+    const ids = [...svg.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const [, target] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(target), target);
   });
 
   test(`${label} embeds complete local brand files and centers the visible symbols in both themes`, () => {

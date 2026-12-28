@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { evidenceNames } from './radar.mjs';
 
 const label = length => z.string().min(1).max(length)
-  .refine(s => s === s.trim() && !/[\p{Cc}\p{Cf}]/u.test(s), 'Expected trimmed text without controls')
+  .refine(s => s === s.trim() && !/[\p{Cc}\p{Cf}\p{Cs}\uFFFE\uFFFF]/u.test(s), 'Expected valid XML text without controls')
   .refine(s => !/\S+@\S+\.\S+/.test(s), 'Do not publish email addresses');
 const login = z.string().regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/);
 const unique = items => new Set(items.map(s => s.toLowerCase())).size === items.length;

@@ -11,6 +11,8 @@ test('the private configuration cannot claim GitHub verification', () => {
     p => { p.projects[0].source = 'VERIFIED'; },
     p => { p.projects[1].stars = 123; },
     p => { p.projects[2].repository = 'private/repo'; },
+    p => { p.projects[0].architecture.summary = 'Invalid\uffff'; },
+    p => { p.projects[0].architecture.summary = 'Unpaired\ud800'; },
     p => { p.radar = [{ score: 50 }]; },
     p => { p.projects[0].evidence = [Infinity]; },
     p => { p.projects[1].evidence = ['agent-routing', 'agent-routing']; },

@@ -89,6 +89,26 @@ test('non-fork repository pages retain sorted positive languages and topics', as
   assert.deepEqual(snapshot.repositories[0], { name: 'next', languages: ['Go', 'Python'], topics: ['api', 'vision'], workflows: 0 });
 });
 
+test('missing inventory fields cannot turn an owned repository into zero activity', async () => {
+  for (const key of ['owner', 'fork', 'archived']) {
+    const api = fixture({ repos: [repo('app', { [key]: undefined })] });
+    await assert.rejects(collectGitHub(login, now, api), GitHubUnavailable);
+  }
+});
+
+test('the latest attempt of each run determines its outcome, regardless of response order', async () => {
+  const run = { id: 10, created_at: event, status: 'completed', run_attempt: 1, conclusion: 'failure' };
+  const retry = { ...run, run_attempt: 2, conclusion: 'success' };
+  for (const rows of [[run, retry], [retry, run]]) {
+    const api = fixture({ repos: [repo(login)], extras: {
+      '/repos/fixture/fixture/actions/runs': { total_count: 1, workflow_runs: rows },
+    } });
+    const snapshot = await collectGitHub(login, now, api);
+    assert.equal(snapshot.weeks.reduce((n, week) => n + week.runs, 0), 1);
+    assert.deepEqual(snapshot.health, { profileRuns: 1, completed: 1, passed: 1 });
+  }
+});
+
 test('PR reviews use submissions, releases use published dates, automation never adds active days', async () => {
   const submitted = { id: 1, user: { login }, state: 'APPROVED', submitted_at: event };
   const run = { id: 1, created_at: '2026-01-03T00:00:00Z', status: 'completed', conclusion: 'success' };

@@ -56,6 +56,8 @@ async function pages(api, path, field = null, key = 'id') {
     }
     for (const row of rows) {
       if (!row[key]) throw new Error('Missing GitHub result identifier');
+      // A rerun shares its run ID. Overlapping pages can arrive out of attempt order.
+      if (field === 'workflow_runs' && items.get(row[key])?.run_attempt > row.run_attempt) continue;
       items.set(row[key], row);
     }
     if (expected === items.size || (!field && rows.length < 100)) return [...items.values()];
@@ -87,9 +89,14 @@ export async function collectGitHub(username, now = new Date(), api = githubApi)
   const repositories = [];
   const owned = await pages(api, `/users/${username}/repos?type=owner`, null, 'full_name');
   for (const repo of owned) {
-    if (!sameLogin(repo.owner?.login, username)) continue;
+    if (!repo.owner?.login) throw new GitHubUnavailable('Missing repository owner');
+    if (!sameLogin(repo.owner.login, username)) continue;
     visibility.set(repo.full_name, isPublic(repo));
-    if (!isPublic(repo) || repo.fork !== false || repo.archived !== false) continue;
+    if (!isPublic(repo)) continue;
+    if (typeof repo.fork !== 'boolean' || typeof repo.archived !== 'boolean') {
+      throw new GitHubUnavailable('Incomplete repository inventory');
+    }
+    if (repo.fork || repo.archived) continue;
     if (!/^[\w.-]+$/.test(repo.name) || repo.full_name !== account.login + '/' + repo.name) {
       throw new Error('Unexpected GitHub repository');
     }

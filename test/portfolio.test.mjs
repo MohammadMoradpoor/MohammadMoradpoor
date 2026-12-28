@@ -155,6 +155,7 @@ test('unavailable, empty and low public activity remain distinct', () => {
   data.github.repositories = [{ name: 'app', languages: [], topics: [], workflows: null }];
   assert.deepEqual(publicActivity(data.github).map(row => row[2]), [0, 0, null, null]);
   const missing = renderProfileSvg(data);
+  assert.match(missing, /<desc [^>]+>[^<]*Total N\/A\.[^<]*Active workflows N\/A, Runs passed N\/A/);
   assert.equal(missing.match(/data-octicon="question"/g)?.length, 2);
   assert.ok(missing.includes('data-octicon="triangle-circle"'));
   assert.match(missing, /Workflow run history unavailable/);

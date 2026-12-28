@@ -1,5 +1,20 @@
 # Profile generator audit
 
+## Design freeze · 28 December 2026
+
+The reference for this check was revision `00237de` with the same saved data, fonts, Node 22.15.0 and Resvg 2.6.2. The [methodology](RANKING.md) describes the data sources, time windows and limits.
+
+| Check | Result | Observations |
+| --- | --- | --- |
+| Visual comparison | PASS | Only the desktop language heading, the radar heading and caption area, and the rule above the tool grid changed. Moving the rule up nine SVG units reduced the gap below the panel from 71 to 62 units on desktop and from 69 to 60 on mobile. The header, water, chart geometry, tool grid and viewBoxes stayed fixed. |
+| Full-resolution pixel comparison | PASS | The two desktop PNGs each changed at 30,940 pixels and the two mobile PNGs at 12,335 pixels. Zero pixels changed outside the combined old and new outlines of the affected labels and rule. |
+| Data and assets | PASS | The public API matched the saved 84-day window. All 13 registry keys appeared once. Both themes retained the original Docker file. The three project mixes and dates matched the earlier configured records. |
+| Browser selection | PASS | Chromium loaded the intended file in both themes at 320, 375, 390, 430, 768, 1024, 1048, 1049, 1280 and 1440 px with the revised media queries applied locally to the public profile DOM. GitHub had left only 383 px for the desktop image at a 768 px viewport. |
+| Accessibility | PASS | Tested foreground and background tokens gave at least 5.86 to 1 for text including badges and 4.53 to 1 for the data strokes against their base surfaces. Fine grid lines and decorative artwork have lower contrast. The SVG description includes the values behind the outlines. |
+| Build and validation | PASS | 58 tests passed. The lint, schema, XML, PNG and reference checks passed. An offline clean install reproduced all eight files byte for byte. The strict release check used a temporary denylist derived from the original README. |
+| Independent verification | NOT VERIFIED | Private source bytes, the latest private commits, a separate LangGraph dependency, assistive technology behavior and the revised live deployment were outside the available evidence. Small image text can still require zoom. |
+| Type checking | NOT APPLICABLE | The package defines no type-checking command. |
+
 ## Bridge and telemetry rendering
 
 The [bridge](scripts/lib/horizon.mjs) projects both cable planes, tower faces and the deck from shared coordinates. The banks overlap the approaches. A continuous horizon, fading pier reflections and two smooth contours form the water. The [header](scripts/lib/toolchain-marks.mjs) shows the five primary tools. Docker and Kubernetes appear only in the infrastructure group. The [project curves](scripts/lib/charts.mjs) use the caption shares and retain the full measurements in SVG titles. The shorter “Active workflows” label keeps the snapshot date in its tooltip.

@@ -1,4 +1,4 @@
-import { languageSummary, radar, sparkline, summarize, telemetry } from './charts.mjs';
+import { headlineSeries, languageSummary, radar, sparkline, summarize, telemetry } from './charts.mjs';
 import { horizon } from './horizon.mjs';
 import { windowDates } from './config.mjs';
 import { deriveRadar } from './radar.mjs';
@@ -60,9 +60,9 @@ function projects(p, width, compact, t) {
   const titles = p.projects.map(row => row.architecture.title);
   const lines = compact ? [titles.slice(0, 2).join(' · '), titles[2]] : [titles.join(' · ')];
   return text(0, -21, 'Top projects', compact ? 31 : 26, t.ink, heading)
-    + (compact ? text(width, -24, 'Curated language mix', 21, t.muted, right)
-      : text(mix, -21, 'Language mix', 18, t.muted, { align: 'center' })
-        + text(width, -21, 'Commit date', 18, t.muted, right))
+    + text(compact ? width : mix, compact ? -24 : -21, 'Curated language mix', compact ? 21 : 18, t.muted,
+      compact ? right : { align: 'center' })
+    + (compact ? '' : text(width, -21, 'Commit date', 18, t.muted, right))
     + rows
     + text(0, end + 47, 'Runtime Architecture', compact ? 25 : 22, t.ink, heading)
     + lines.map((s, i) => text(0, end + 80 + i * 33, s, compact ? 22 : 19.5, t.muted, { max: width })).join('');
@@ -91,14 +91,16 @@ function activityIcon(shape, value, health) {
   return { commit: 'git-commit', pr: 'git-pull-request', workflow: 'workflow' }[shape];
 }
 
-function metrics(p, { panelWidth: w, panelHeight: h }, compact, t) {
+function inventory({ repositories }) {
+  const languages = new Set(repositories.flatMap(r => r.languages));
+  return [[repositories.length, 'Public repositories'], [languages.size, 'Public languages']];
+}
+
+function metrics(p, { panelWidth: w, panelHeight: h }, compact, t, axes) {
   const pad = 29;
   const inner = w - 2 * pad;
   const line = y => rect(pad, y, inner, hairline, t.line);
-  const { repositories } = p.github;
-  const languages = new Set(repositories.flatMap(r => r.languages));
-  const kpis = [[repositories.length, 'Public repositories'], [languages.size, 'Public languages']];
-  const numbers = kpis.map(([n, label], i) => {
+  const numbers = inventory(p.github).map(([n, label], i) => {
     const x = pad + (compact ? i * (inner / 2 + 10) : 0);
     const y = compact ? 132 : 112 + 95 * i;
     return text(x - 2, y, n, compact ? 50 : 45, t.ink, { face: 'bold' })
@@ -125,8 +127,10 @@ function metrics(p, { panelWidth: w, panelHeight: h }, compact, t) {
     ${text(pad, compact ? 54 : 49, 'Capability & Metrics', compact ? 30 : 22, t.ink, { ...heading, max: inner })}
     <g data-source="GITHUB_API">${numbers}</g>
     ${line(radarY)}
-    ${text(pad, radarY + 46, 'Capability Radar', compact ? 27 : 22, t.ink, heading)}
-    ${group(0, radarY + 65, radar(deriveRadar(p), w, t, compact))}
+    ${text(pad, radarY + (compact ? 46 : 36), 'Capability Radar', compact ? 27 : 22, t.ink, heading)}
+    ${text(compact ? w - pad : pad, radarY + (compact ? 46 : 61), 'Project evidence coverage',
+      compact ? 21 : 18, t.muted, compact ? right : {})}
+    ${group(0, radarY + 65, radar(axes, w, t, compact))}
     ${line(activityY)}
     <g data-source="GITHUB_API">
       ${text(pad, activityY + (compact ? 52 : 46), 'Public activity', compact ? 29 : 22, t.ink, heading)}
@@ -148,7 +152,8 @@ function footer(p, width, compact, t) {
       + text(0, 510, sources, 22, t.muted), `aria-label="${provenance}"`)
     : text(0, 293, provenance, 18.5, t.muted, { max: width - 265 })
       + text(width, 293, refreshed, 18.5, t.muted, right);
-  return rect(0, 0, width, hairline, t.line)
+  // Balance the whitespace on either side of the rule without moving the tool grid.
+  return rect(0, -9, width, hairline, t.line)
     + text(0, 57, 'Platform stack & production tooling', compact ? 31 : 26, t.ink, { ...heading, max: width })
     + (compact ? '' : rect(half - hairline / 2, 84, hairline, 138, t.line))
     + [['AI & Machine Learning', p.stack.ai], ['Infrastructure & Cloud', p.stack.infrastructure]]
@@ -159,6 +164,26 @@ function footer(p, width, compact, t) {
     + credits;
 }
 
+// The outer SVG is a single accessible image. Include the numbers that
+// would otherwise be available only in outlines or individual tooltips.
+function description(p, axes) {
+  const { label, detail, values, from, through } = headlineSeries(p);
+  const { total, delta } = summarize(values);
+  const counts = inventory(p.github).map(([n, name]) => `${name} ${n}`).join(', ');
+  const activity = publicActivity(p.github).map(([, name, n]) => `${name} ${n ?? 'N/A'}`).join(', ');
+  const projects = p.projects.map(row => `${row.name}, ${languageSummary(row.languages)}, commit ${date(row.commit)}`);
+  return [
+    p.positioning,
+    `${label}, ${date(from)} to ${date(through)} UTC. ${detail}. Total ${total ?? 'N/A'}.`,
+    delta === null ? '' : `Last four weeks compared with the preceding four, ${delta > 0 ? '+' : ''}${delta}.`,
+    `GitHub snapshot ${date(p.github.generatedAt)} UTC. ${counts}. ${activity}.`,
+    'Private language shares and commit dates are curated. Curves show shares from smallest to largest, independent of time.',
+    ...projects.map(line => line + '.'),
+    'The radar measures coverage of five checks per axis using public repository metadata and curated project evidence.',
+    axes.map(a => `${a.label} ${a.score}%`).join(', ') + '.',
+  ].filter(Boolean).join(' ');
+}
+
 /** @param {import('./config.mjs').Profile & {github: import('./config.mjs').Snapshot}} p */
 export function renderProfileSvg(p, { compact = false, theme = 'dark' } = {}) {
   const t = THEMES[theme];
@@ -166,15 +191,15 @@ export function renderProfileSvg(p, { compact = false, theme = 'dark' } = {}) {
   const { margin, width, height, gridY, projectsY, panelY, panelWidth, footerY } = layout;
   const inner = width - margin * 2;
   const left = compact ? inner : inner - panelWidth - 48;
-  const description = `${p.positioning} Private language shares and commit dates are curated. Sparklines show shares in ascending order. Public activity from GitHub as of ${date(p.github.generatedAt)} UTC. Radar scores measure evidence coverage.`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title description">
+  const axes = deriveRadar(p);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title" aria-describedby="description">
   <title id="title">${escapeXml(p.name)} · Engineering telemetry</title>
-  <desc id="description">${escapeXml(description)}</desc>
+  <desc id="description">${escapeXml(description(p, axes))}</desc>
   ${rect(0, 0, width, height, t.paper)}
   ${identity(p, layout, compact, t)}
   ${group(margin, gridY, telemetry(p, left, t, compact))}
   ${group(margin, projectsY, projects(p, left, compact, t))}
-  ${group(width - margin - panelWidth, panelY, metrics(p, layout, compact, t))}
+  ${group(width - margin - panelWidth, panelY, metrics(p, layout, compact, t, axes))}
   ${group(margin, footerY, footer(p, inner, compact, t))}
 </svg>`;
   checkSvg(svg, { width, height });
