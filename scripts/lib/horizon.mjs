@@ -34,12 +34,11 @@ function solid(z, center, bottom, top, halfDepth, halfWidth, taper = 1) {
   }
   const [a, b, c, d] = corners(bottom, 1);
   const [e, f, g] = corners(top, taper);
-  // Keep the tower faces opaque where cables and the deck pass behind them.
-  const light = top > road ? 'towerLight' : 'litSteel';
+  // Trace the silhouette and keep both faces opaque at cable and deck crossings.
   const underside = bottom > 0 ? `<path d="${line(a, b, c, d)}Z" fill="url(#underside)"/>` : '';
-  return `${underside}<path d="${line(a, e, f, b)}Z" fill="url(#${light})"/>
+  return `${underside}<path d="${line(a, e, f, b)}Z" fill="url(#litSteel)"/>
     <path d="${line(b, f, g, c)}Z" fill="url(#steel)"/>
-    <path d="${line(b, f, g)}" fill="none" stroke="currentColor"/>`;
+    <path d="${line(a, e, f, g, c)}" fill="none" stroke="currentColor"/>`;
 }
 
 function tower(z, across) {
@@ -55,7 +54,7 @@ function cables(across, compact, c) {
   // Sample a parabolic suspension cable in world space. Each quadratic
   // passes through its projected midpoint and ends exactly at a hanger.
   function span(start, end, h1, h2, sag, divisions) {
-    const count = compact ? divisions / 2 : divisions;
+    const count = compact ? Math.ceil(divisions / 2) : divisions;
     const station = t => start + (end - start) * t;
     const cable = t => project(station(t), across, h1 + (h2 - h1) * t - 4 * sag * t * (1 - t));
     let a = cable(0);
@@ -71,13 +70,13 @@ function cables(across, compact, c) {
       if (i < count) hangers += line(b, project(station(t), across, road));
       a = b;
     }
-    return `<path d="${curve}" stroke-width="${compact ? 2.7 : 1.85}"/>
+    return `<path d="${curve}" stroke-width="${compact ? 2.6 : 1.7}"/>
       <path d="${hangers}" stroke-width="${compact ? 1.9 : 1.15}" opacity="${across ? .4 : .52}"/>`;
   }
-  return `<g data-cables="${across}" fill="none" stroke="${across ? c.wire : c.rim}" opacity="${across ? .52 : .83}">
-    ${span(left, far, road, saddle, 17, 14)}
-    ${span(far, near, saddle, saddle, 92, 20)}
-    ${span(near, right, saddle, road, 17, 8)}
+  return `<g data-cables="${across}" fill="none" stroke="${across ? c.wire : c.rim}" opacity="${across ? .5 : .79}">
+    ${span(left, far, road, saddle, 17, 11)}
+    ${span(far, near, saddle, saddle, 92, 16)}
+    ${span(near, right, saddle, road, 17, 6)}
   </g>`;
 }
 
@@ -85,22 +84,20 @@ function deck(c, compact) {
   // Extend the approaches into the hills beyond the two cable anchorages.
   const edge = (across, height) => [project(4.35, across, height), project(.7, across, height)];
   const top = edge(0, road);
-  const bottom = edge(0, road - 7);
-  const rear = edge(1, road - 7);
+  const underside = road - 5.5;
+  const bottom = edge(0, underside);
+  const rear = edge(1, underside);
   return `<g data-deck="span">
     <path data-deck="underside" d="${line(...bottom, rear[1], rear[0])}Z" fill="url(#underside)"/>
     <path data-deck="edge" d="${line(...top, bottom[1], bottom[0])}Z" fill="url(#steel)"/>
     <path d="${line(...rear)}" stroke="${c.wire}" opacity=".38"/>
-    <path d="${line(...bottom)}" stroke="${c.wire}" stroke-width="${compact ? 1.6 : 1}" opacity=".65"/>
-    <path d="${line(...top)}" stroke="${c.rim}" stroke-width="${compact ? 2.7 : 1.8}" opacity=".86"/>
+    <path d="${line(...bottom)}" stroke="${c.wire}" stroke-width="${compact ? 1.5 : .9}" opacity=".52"/>
+    <path d="${line(...top)}" stroke="${c.rim}" stroke-width="${compact ? 2.5 : 1.55}" opacity=".8"/>
   </g>`;
 }
 
 function bridge(c, compact) {
-  return `<g data-scene="bridge" color="${c.rim}" stroke-width="${compact ? 1.55 : .9}" stroke-linecap="round" stroke-linejoin="round">
-    <defs><linearGradient id="towerLight" y1="-.18" x2="0" y2="1">
-      <stop stop-color="${c.rim}"/><stop offset="1" stop-color="${c.steel}"/>
-    </linearGradient></defs>
+  return `<g data-scene="bridge" color="${c.wire}" stroke-width="${compact ? 1.35 : .85}" stroke-linecap="round" stroke-linejoin="round">
     ${cables(1, compact, c)}
     ${tower(far, 1)}${tower(near, 1)}
     ${solid(left, .5, 20, road, .035, .54)}
@@ -121,15 +118,21 @@ function banks(c) {
 function water(compact) {
   const reflections = [far, near].map(z => [0, 1].map(side => {
     const { x } = project(z, side, 0);
-    return `<path transform="translate(${x} 0) scale(${round(1 / z)})" d="M-20 0H20V32H-20Z" fill="url(#reflection)"/>`;
+    return `<path transform="translate(${x} 0) scale(${round(1 / z)})"
+      d="M-15 0C-14 5 -5 7 -9 12S-6 21 -2 26H7C2 21 1 17 6 12S9 6 15 0Z" fill="url(#reflection)"/>`;
   }).join('')).join('');
   return `<g data-scene="water" fill="none" transform="translate(0 ${horizonY})">
     <path d="M0 0H1200V33H0Z" fill="url(#water)"/>
     ${reflections}
-    <path d="M0 0H1200" stroke="url(#waterline)" stroke-width="${compact ? 2.5 : 1.5}"/>
-    <g stroke="url(#ripples)" stroke-width="${compact ? 2.5 : 1.45}">
-      <path d="M0 8C302 8 402 5 569 8S748 5 883 8S1058 6 1200 8"/>
-      <path d="M0 18C279 18 487 22 647 18S884 22 997 18S1116 17 1200 19" opacity=".55"/>
+    <path d="M0 0C141 4 223 0 332 2S506 0 605 0C653 0 671 1 726 0S804 4 864 2S924 -1 955 0S1003 0 1040 0S1144 5 1200 1"
+      stroke="url(#waterline)" stroke-width="${compact ? 2.15 : 1.25}"/>
+    <g stroke="url(#ripples)">
+      <path d="M0 12C147 17 233 4 368 8S519 15 600 9S720 6 798 10S898 6 970 7S1096 17 1200 9"
+        stroke-width="${compact ? 2.4 : 1.45}"/>
+      <path d="M0 24C188 15 289 27 477 20S648 14 732 18S895 12 973 15S1102 22 1200 17"
+        stroke-width="${compact ? 2 : 1.2}" opacity=".68"/>
+      <path d="M0 30C225 32 378 26 509 27S692 23 776 27S935 20 1036 24S1128 29 1200 28"
+        stroke-width="${compact ? 1.8 : 1}" opacity=".38"/>
     </g>
   </g>`;
 }
@@ -140,28 +143,29 @@ export function horizon(compact, theme) {
     <radialGradient id="sky">
       <stop stop-color="${c.sky}" stop-opacity=".65"/><stop offset="1" stop-color="${c.sky}" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="litSteel" x2="0" y2="1">
-      <stop stop-color="${c.rim}"/><stop offset=".4" stop-color="${c.wire}"/><stop offset="1" stop-color="${c.steel}"/>
+    <linearGradient id="litSteel" y1="-.48" x2="0" y2="1">
+      <stop stop-color="${c.wire}"/><stop offset="1" stop-color="${c.steel}"/>
     </linearGradient>
     <linearGradient id="steel" x2="0" y2="1">
-      <stop stop-color="${c.wire}"/><stop offset=".35" stop-color="${c.steel}"/><stop offset="1" stop-color="${c.facet}"/>
+      <stop stop-color="${c.steel}"/><stop offset="1" stop-color="${c.facet}"/>
     </linearGradient>
     <linearGradient id="underside">
       <stop stop-color="${c.facet}"/><stop offset="1" stop-color="${c.bank}"/>
     </linearGradient>
     <linearGradient id="waterline" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
-      <stop stop-color="${c.water}" stop-opacity=".24"/>
-      <stop offset=".69" stop-color="${c.water}" stop-opacity=".66"/>
-      <stop offset="1" stop-color="${c.water}" stop-opacity=".42"/>
+      <stop stop-color="${c.water}" stop-opacity=".08"/>
+      <stop offset=".69" stop-color="${c.water}" stop-opacity=".56"/>
+      <stop offset="1" stop-color="${c.water}" stop-opacity=".34"/>
     </linearGradient>
     <linearGradient id="water" x2="0" y2="1">
-      <stop stop-color="${c.water}" stop-opacity=".09"/>
+      <stop stop-color="${c.water}" stop-opacity="0"/>
+      <stop offset=".24" stop-color="${c.water}" stop-opacity=".07"/>
       <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
     </linearGradient>
-    <radialGradient id="reflection" cy="0" gradientTransform="scale(1 2)">
-      <stop stop-color="${c.rim}" stop-opacity=".38"/>
+    <linearGradient id="reflection" x2="0" y2="1">
+      <stop stop-color="${c.wire}" stop-opacity=".2"/>
       <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
-    </radialGradient>
+    </linearGradient>
     <linearGradient id="ripples" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
       <stop stop-color="${c.water}" stop-opacity="0"/>
       <stop offset=".7" stop-color="${c.water}" stop-opacity=".39"/>

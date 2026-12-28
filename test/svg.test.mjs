@@ -191,6 +191,8 @@ for (const compact of [false, true]) {
       assert.ok(start[0] < left[0][0] && right.at(-1)[0] < end[0]);
       assert.ok(aligned(left[0], right.at(-1)));
       if (!side) assert.ok(aligned(start, left[0]));
+      const count = (paths[1].length + paths[3].length + paths[5].length) / 2;
+      assert.equal(count, compact ? 14 : 30);
       for (const i of [0, 2, 4]) {
         const hangers = paths[i + 1];
         assert.equal(hangers.length, paths[i].length - 3);
@@ -236,7 +238,11 @@ for (const compact of [false, true]) {
       assert.match(scene, /data-scene="bridge"/);
       assert.doesNotMatch(scene, /gull|bird/i);
       assert.match(scene, /data-scene="water" fill="none"/);
-      assert.match(scene, /d="M0 0H1200" stroke="url\(#waterline\)"/);
+      const water = scene.split('data-scene="water"')[1];
+      const contours = [...water.matchAll(/<path d="([^"]+)"\s+stroke(?:-width)?=/g)];
+      assert.equal(contours.length, 4);
+      for (const [, d] of contours) assert.match(d, /^M0 \d+C[CS\d. -]+ 1200 \d+$/);
+      assert.equal(water.match(/fill="url\(#reflection\)"/g).length, 4);
       assert.doesNotMatch(scene, /<circle|moon|crescent|halo|silhouette|human|person|data-scene="shore"|<mask|<pattern|stroke-dasharray/i);
       const pixels = new Resvg(output, { font: { loadSystemFonts: false } }).render().pixels;
       const paper = Buffer.from(palette.paper.slice(1) + 'FF', 'hex');
