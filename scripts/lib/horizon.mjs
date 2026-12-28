@@ -1,6 +1,8 @@
 import { round } from './svg.mjs';
 
 const horizonY = 293;
+// Optical offset on the 1200-unit landscape, shared by the span and its reflections.
+const bridgeX = 12;
 const road = 111;
 const saddle = 231;
 const far = 1.79;
@@ -44,10 +46,10 @@ function solid(z, center, bottom, top, halfDepth, halfWidth, taper = 1) {
 function tower(z, across) {
   const beams = across === 1 ? solid(z, .5, 211, 221, .005, .5)
     + solid(z, .5, 148, 159, .005, .5) : '';
-  return `<g data-tower="${z === far ? 'far' : 'near'}">
+  return `<g data-tower="${z === far ? 'far' : 'near'}" stroke-opacity="${z === far ? .93 : .86}">
     ${solid(z, across, 0, saddle + 1, .008, .092, .7)}
     ${solid(z, across, 0, 8, .012, .135)}
-    ${beams && `<g stroke-opacity=".45">${beams}</g>`}</g>`;
+    ${beams && `<g stroke-opacity=".32">${beams}</g>`}</g>`;
 }
 
 function cables(across, compact, c) {
@@ -84,20 +86,20 @@ function deck(c, compact) {
   // Extend the approaches into the hills beyond the two cable anchorages.
   const edge = (across, height) => [project(4.35, across, height), project(.7, across, height)];
   const top = edge(0, road);
-  const underside = road - 5.5;
+  const underside = road - 5;
   const bottom = edge(0, underside);
   const rear = edge(1, underside);
   return `<g data-deck="span">
     <path data-deck="underside" d="${line(...bottom, rear[1], rear[0])}Z" fill="url(#underside)"/>
     <path data-deck="edge" d="${line(...top, bottom[1], bottom[0])}Z" fill="url(#steel)"/>
     <path d="${line(...rear)}" stroke="${c.wire}" opacity=".38"/>
-    <path d="${line(...bottom)}" stroke="${c.wire}" stroke-width="${compact ? 1.5 : .9}" opacity=".52"/>
-    <path d="${line(...top)}" stroke="${c.rim}" stroke-width="${compact ? 2.5 : 1.55}" opacity=".8"/>
+    <path d="${line(...bottom)}" stroke="${c.wire}" stroke-width="${compact ? 1.45 : .85}" opacity=".52"/>
+    <path d="${line(...top)}" stroke="${c.rim}" stroke-width="${compact ? 2.4 : 1.45}" opacity=".8"/>
   </g>`;
 }
 
 function bridge(c, compact) {
-  return `<g data-scene="bridge" color="${c.wire}" stroke-width="${compact ? 1.35 : .85}" stroke-linecap="round" stroke-linejoin="round">
+  return `<g data-scene="bridge" transform="translate(${bridgeX} 0)" color="${c.wire}" stroke-width="${compact ? 1.35 : .85}" stroke-linecap="round" stroke-linejoin="round">
     ${cables(1, compact, c)}
     ${tower(far, 1)}${tower(near, 1)}
     ${solid(left, .5, 20, road, .035, .54)}
@@ -110,28 +112,28 @@ function bridge(c, compact) {
 
 function banks(c) {
   return `<g data-scene="banks" fill="${c.bank}" stroke="url(#waterline)" stroke-width="1.35">
-    <path data-bank="left" d="M0 293C133 293 217 286 303 279S426 252 483 261S539 293 605 293"/>
-    <path data-bank="right" d="M1040 293C1083 280 1077 210 1115 170S1177 137 1201 125V293"/>
+    <path data-bank="left" d="M0 293C133 293 217 286 303 279S438 252 495 261S551 293 617 293"/>
+    <path data-bank="right" d="M1052 293C1095 280 1089 210 1127 170C1159 136 1181 136 1201 130V293"/>
   </g>`;
 }
 
 function water(compact) {
   const reflections = [far, near].map(z => [0, 1].map(side => {
     const { x } = project(z, side, 0);
-    return `<path transform="translate(${x} 0) scale(${round(1 / z)})"
-      d="M-15 0C-14 5 -5 7 -9 12S-6 21 -2 26H7C2 21 1 17 6 12S9 6 15 0Z" fill="url(#reflection)"/>`;
+    return `<path transform="translate(${round(x + bridgeX)} 0) scale(${round(1 / z)})"
+      d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/>`;
   }).join('')).join('');
   return `<g data-scene="water" fill="none" transform="translate(0 ${horizonY})">
     <path d="M0 0H1200V33H0Z" fill="url(#water)"/>
     ${reflections}
-    <path d="M0 0C141 4 223 0 332 2S506 0 605 0C653 0 671 1 726 0S804 4 864 2S924 -1 955 0S1003 0 1040 0S1144 5 1200 1"
+    <path d="M0 0C120 5 197 -1 332 2S518 0 617 0C665 0 683 1 738 0S816 4 876 2S936 -1 967 0S1015 0 1052 0S1144 5 1200 1"
       stroke="url(#waterline)" stroke-width="${compact ? 2.15 : 1.25}"/>
     <g stroke="url(#ripples)">
-      <path d="M0 12C147 17 233 4 368 8S519 15 600 9S720 6 798 10S898 6 970 7S1096 17 1200 9"
+      <path d="M0 12C128 19 233 3 363 9S525 14 600 9S720 5 798 10S901 5 982 7S1105 17 1200 9"
         stroke-width="${compact ? 2.4 : 1.45}"/>
-      <path d="M0 24C188 15 289 27 477 20S648 14 732 18S895 12 973 15S1102 22 1200 17"
+      <path d="M0 24C159 14 307 30 477 21S646 13 737 19S887 11 987 16S1108 21 1200 17"
         stroke-width="${compact ? 2 : 1.2}" opacity=".68"/>
-      <path d="M0 30C225 32 378 26 509 27S692 23 776 27S935 20 1036 24S1128 29 1200 28"
+      <path d="M0 30C174 25 334 34 497 28S676 21 776 27S938 20 1048 24S1130 29 1200 28"
         stroke-width="${compact ? 1.8 : 1}" opacity=".38"/>
     </g>
   </g>`;
@@ -143,7 +145,7 @@ export function horizon(compact, theme) {
     <radialGradient id="sky">
       <stop stop-color="${c.sky}" stop-opacity=".65"/><stop offset="1" stop-color="${c.sky}" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="litSteel" y1="-.48" x2="0" y2="1">
+    <linearGradient id="litSteel" y1="-.84" x2="0" y2="1">
       <stop stop-color="${c.wire}"/><stop offset="1" stop-color="${c.steel}"/>
     </linearGradient>
     <linearGradient id="steel" x2="0" y2="1">
@@ -153,9 +155,9 @@ export function horizon(compact, theme) {
       <stop stop-color="${c.facet}"/><stop offset="1" stop-color="${c.bank}"/>
     </linearGradient>
     <linearGradient id="waterline" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
-      <stop stop-color="${c.water}" stop-opacity=".08"/>
+      <stop stop-color="${c.water}" stop-opacity=".04"/>
       <stop offset=".69" stop-color="${c.water}" stop-opacity=".56"/>
-      <stop offset="1" stop-color="${c.water}" stop-opacity=".34"/>
+      <stop offset="1" stop-color="${c.water}" stop-opacity=".24"/>
     </linearGradient>
     <linearGradient id="water" x2="0" y2="1">
       <stop stop-color="${c.water}" stop-opacity="0"/>
@@ -163,12 +165,15 @@ export function horizon(compact, theme) {
       <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="reflection" x2="0" y2="1">
-      <stop stop-color="${c.wire}" stop-opacity=".2"/>
+      <stop stop-color="${c.wire}" stop-opacity=".18"/>
+      <stop offset=".5" stop-color="${c.water}" stop-opacity=".062"/>
       <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="ripples" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
       <stop stop-color="${c.water}" stop-opacity="0"/>
-      <stop offset=".7" stop-color="${c.water}" stop-opacity=".39"/>
+      <stop offset=".28" stop-color="${c.water}" stop-opacity=".17"/>
+      <stop offset=".7" stop-color="${c.water}" stop-opacity=".37"/>
+      <stop offset=".92" stop-color="${c.water}" stop-opacity=".065"/>
       <stop offset="1" stop-color="${c.water}" stop-opacity="0"/>
     </linearGradient>
   </defs>
