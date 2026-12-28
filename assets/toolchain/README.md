@@ -1,6 +1,6 @@
 # Profile artwork provenance
 
-The [profile stack](../../data/profile.telemetry.json) supplies 13 distinct tools. The header also shows Docker and Kubernetes from Infrastructure & Cloud. Local paths are relative to this directory. Light and dark describe the **card background**. Both desktop and mobile use the same originals.
+The [profile stack](../../data/profile.telemetry.json) supplies 13 distinct tools. Docker and Kubernetes appear only in Infrastructure & Cloud. Local paths are relative to this directory. Light and dark describe the **card background**. Both desktop and mobile use the same originals.
 
 [The renderer](../../scripts/lib/toolchain-marks.mjs) embeds complete local files as data URLs. This isolates the original gradients, CSS and clip IDs. It uses proportional scaling and translation, including the empty margins of Temporal's 1200 × 1200 artboard. Python, Linux and Kubernetes retain their original intrinsic dimensions. The renderer makes no external image requests and adds no filters or replacement fills.
 
@@ -30,7 +30,7 @@ The first-party source files were verified on 2026-12-28 UTC. Docker uses the ea
 - AWS publishes its logo inline. The standalone files preserve both paths, the 477.88 × 295.80 viewBox and the orange smile (`#FF6200`). The SVG root supplies the navigation stylesheet’s `currentColor` for the letters (`#161D26` on light, `#FFF` on dark). Exporting from HTML also restores the case of `viewBox` and omits navigation accessibility attributes. The card supplies the label.
 - Go, TypeScript, Python, Temporal, MCP and LiveKit keep their original canvases and details. Qdrant uses its standalone mark. PyTorch and Kubernetes use first-party artwork.
 - The files identify tools used in the profile. Source verification does not grant trademark clearance or imply sponsorship. No third-party approval was obtained. Check the conditions above, particularly Go, LiveKit and AWS, before external reuse.
-- The footer shows Docker and Qdrant at least 24 px tall at the tested 864 px desktop and 320 px mobile widths. The compact header uses a smaller whale to fit all seven marks.
+- The footer shows Docker and Qdrant at least 24 px tall at the tested 864 px desktop and 320 px mobile widths.
 
 ## Interface icons
 

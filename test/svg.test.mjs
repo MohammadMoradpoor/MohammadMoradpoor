@@ -11,7 +11,7 @@ import { checkSvg, textBounds } from '../scripts/lib/bounds.mjs';
 import { THEMES } from '../scripts/lib/theme.mjs';
 
 const card = await readCard();
-const strip = ['Python', 'Go', 'TypeScript', 'Docker', 'Kubernetes', 'Temporal', 'MCP'];
+const strip = ['Python', 'Go', 'TypeScript', 'Temporal', 'MCP'];
 const displayed = [...strip, ...card.stack.ai, ...card.stack.infrastructure];
 
 test('the local artwork inventory matches the verified files and checksums', () => {
@@ -102,7 +102,7 @@ for (const compact of [false, true]) {
   const width = compact ? 600 : 1200;
   const height = compact ? 2760 : 1600;
 
-  test(`${label} has one positioning line, a seven-mark strip and a single panel`, () => {
+  test(`${label} has one positioning line, five header marks and a single panel`, () => {
     assert.doesNotMatch(svg, /NaN|Infinity|undefined|<text\b|<script\b|href=(?!"data:image\/)|font-family/);
     assert.doesNotMatch(svg, /FIG_\d|stars|followers|builder index|GitRanks|Golang|ClinMira|nexus-ai/i);
     for (const heading of [
@@ -123,7 +123,8 @@ for (const compact of [false, true]) {
     assert.equal((svg.match(/Refreshed /g) ?? []).length, 1);
     const marks = [...svg.matchAll(/data-tool="([^"]+)"/g)].map(m => m[1]);
     assert.deepEqual(marks, displayed);
-    assert.equal(new Set(marks).size, 13);
+    assert.equal(marks.length, 13);
+    assert.equal(new Set(marks).size, marks.length);
     assert.doesNotMatch(svg, /<path aria-label="Go"/);
   });
 
@@ -157,8 +158,9 @@ for (const compact of [false, true]) {
           const gap = compact ? 14 : 22;
           assert.ok(Math.abs(box.height - size * (name === 'Go' ? .68 : 1)) <= 4, file);
           if (i) assert.ok(Math.abs(x - box.width / 2 - previousRight - gap) <= 1.5, file);
+          else assert.ok(Math.abs(x - box.width / 2) <= 1, file);
           previousRight = x + box.width / 2;
-          assert.ok(previousRight <= (compact ? 368 : 456), file);
+          assert.ok(previousRight <= (compact ? 258 : 318), file);
         } else {
           const cell = compact ? 136 : 130;
           assert.ok(Math.abs(x % cell - cell / 2) <= 1, file);
@@ -173,6 +175,13 @@ for (const compact of [false, true]) {
   });
 
   test(`${label} bridge widens from the horizon and both cable planes land on the deck`, () => {
+    const frame = svg.match(/data-scene="bridge" transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)"/);
+    const [dx, dy, scale] = frame.slice(1).map(Number);
+    assert.equal(scale, compact ? .97 : .95);
+    assert.ok(Math.abs(dy + scale * 293 - 293) < .001);
+    const water = svg.split('data-scene="water"')[1].split('</g>')[0];
+    const reflections = [...water.matchAll(/translate\(([\d.]+) 0\) scale\(/g)].map(m => Number(m[1]));
+    assert.equal(reflections.length, 4);
     const points = path => [...path.matchAll(/([\d.]+) ([\d.]+)/g)].map(m => m.slice(1).map(Number));
     const [start, end, bottomRight, bottomLeft] = points(svg.match(/data-deck="edge" d="([^"]+)"/)[1]);
     const underside = points(svg.match(/data-deck="underside" d="([^"]+)"/)[1]);
@@ -186,11 +195,18 @@ for (const compact of [false, true]) {
       const plane = svg.split(`data-cables="${side}"`)[1].split('</g>')[0];
       const paths = [...plane.matchAll(/<path d="([^"]+)"/g)].map(m => points(m[1]));
       const [left, , span, , right] = paths;
+      assert.ok(Math.abs(dx + scale * span[0][0] - reflections[side]) < .001);
+      assert.ok(Math.abs(dx + scale * span.at(-1)[0] - reflections[2 + side]) < .001);
       assert.deepEqual(left.at(-1), span[0]);
       assert.deepEqual(span.at(-1), right[0]);
       assert.ok(start[0] < left[0][0] && right.at(-1)[0] < end[0]);
       assert.ok(aligned(left[0], right.at(-1)));
-      if (!side) assert.ok(aligned(start, left[0]));
+      if (!side) {
+        const midpoint = (span[0][0] + span.at(-1)[0]) / 2;
+        const shift = dx + scale * midpoint - (midpoint + 12);
+        assert.ok(Math.abs(shift - (compact ? 6 : 12)) < .001);
+        assert.ok(aligned(start, left[0]));
+      }
       const count = (paths[1].length + paths[3].length + paths[5].length) / 2;
       assert.equal(count, compact ? 14 : 30);
       for (const i of [0, 2, 4]) {
@@ -248,7 +264,7 @@ for (const compact of [false, true]) {
       const paper = Buffer.from(palette.paper.slice(1) + 'FF', 'hex');
       // Both approach ends must disappear into the hills, including at half scale.
       const bank = Buffer.from(palette.skyline.bank.slice(1) + 'FF', 'hex');
-      for (const [x, y] of [[484, 268], [1190, 142]]) {
+      for (const [x, y] of [[compact ? 512 : 524, 270], [1190, 146]]) {
         const offset = compact ? width * (100 + y / 2) + x / 2 : width * y + x;
         assert.ok(pixels.subarray(offset * 4, offset * 4 + 4).equals(bank), `${theme} exposed approach at ${x}`);
       }

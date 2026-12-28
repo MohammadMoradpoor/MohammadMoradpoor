@@ -1,14 +1,28 @@
 import { round } from './svg.mjs';
 
 const horizonY = 293;
-// Optical offset on the 1200-unit landscape, shared by the span and its reflections.
-const bridgeX = 12;
 const road = 111;
 const saddle = 231;
 const far = 1.79;
 const near = 1;
 const left = 3.5;
 const right = .79;
+
+// Scale about the midpoint of the front footings at the waterline. Only
+// the span, its landings and the reflection centers use this transform.
+function bridgeFrame(compact) {
+  const scale = compact ? .97 : .95;
+  // On the 1200-unit landscape, add 0.5% or 1% to the original 12-unit offset.
+  const offsetX = 12 + (compact ? 6 : 12);
+  const center = (project(far, 0, 0).x + project(near, 0, 0).x) / 2;
+  const dx = round(offsetX + center * (1 - scale));
+  const dy = round(horizonY * (1 - scale));
+  return {
+    transform: `translate(${dx} ${dy}) scale(${scale})`,
+    x: u => round(dx + scale * u),
+    y: v => round(dy + scale * v),
+  };
+}
 
 // A station is camera depth along the span. Across runs from the front
 // cable plane (0) to the back (1). Both vanishing points lie on the water.
@@ -98,8 +112,8 @@ function deck(c, compact) {
   </g>`;
 }
 
-function bridge(c, compact) {
-  return `<g data-scene="bridge" transform="translate(${bridgeX} 0)" color="${c.wire}" stroke-width="${compact ? 1.35 : .85}" stroke-linecap="round" stroke-linejoin="round">
+function bridge(c, compact, frame) {
+  return `<g data-scene="bridge" transform="${frame.transform}" color="${c.wire}" stroke-width="${compact ? 1.35 : .85}" stroke-linecap="round" stroke-linejoin="round">
     ${cables(1, compact, c)}
     ${tower(far, 1)}${tower(near, 1)}
     ${solid(left, .5, 20, road, .035, .54)}
@@ -110,17 +124,18 @@ function bridge(c, compact) {
   </g>`;
 }
 
-function banks(c) {
+function banks(c, frame) {
+  const landing = (x, y) => `${frame.x(x)} ${frame.y(y)}`;
   return `<g data-scene="banks" fill="${c.bank}" stroke="url(#waterline)" stroke-width="1.35">
-    <path data-bank="left" d="M0 293C133 293 217 286 303 279S438 252 495 261S551 293 617 293"/>
-    <path data-bank="right" d="M1052 293C1095 280 1089 210 1127 170C1159 136 1181 136 1201 130V293"/>
+    <path data-bank="left" d="M0 293C133 293 217 286 303 279S${landing(426, 252)} ${landing(483, 261)}S${landing(539, 293)} 617 293"/>
+    <path data-bank="right" d="M1052 293C1095 280 ${landing(1077, 210)} ${landing(1115, 170)}C${landing(1147, 136)} 1181 136 1201 130V293"/>
   </g>`;
 }
 
-function water(compact) {
+function water(compact, frame) {
   const reflections = [far, near].map(z => [0, 1].map(side => {
     const { x } = project(z, side, 0);
-    return `<path transform="translate(${round(x + bridgeX)} 0) scale(${round(1 / z)})"
+    return `<path transform="translate(${frame.x(x)} 0) scale(${round(1 / z)})"
       d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/>`;
   }).join('')).join('');
   return `<g data-scene="water" fill="none" transform="translate(0 ${horizonY})">
@@ -141,6 +156,7 @@ function water(compact) {
 
 export function horizon(compact, theme) {
   const c = theme.skyline;
+  const frame = bridgeFrame(compact);
   return `<defs>
     <radialGradient id="sky">
       <stop stop-color="${c.sky}" stop-opacity=".65"/><stop offset="1" stop-color="${c.sky}" stop-opacity="0"/>
@@ -180,8 +196,8 @@ export function horizon(compact, theme) {
   <!-- landscape -->
   <g aria-hidden="true" data-scene="bosphorus" transform="${compact ? 'translate(0 100) scale(.5)' : 'scale(1)'}">
     <ellipse cx="890" cy="149" rx="598" ry="176" fill="url(#sky)"/>
-    ${bridge(c, compact)}
-    ${banks(c)}
-    ${water(compact)}
+    ${bridge(c, compact, frame)}
+    ${banks(c, frame)}
+    ${water(compact, frame)}
   </g><!-- /landscape -->`;
 }

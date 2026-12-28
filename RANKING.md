@@ -11,7 +11,7 @@ Edit [data/profile.telemetry.json](data/profile.telemetry.json). Anyone can read
 | `source` | Keep `CONFIGURED`. |
 | `username`, `name`, `positioning` | GitHub identity and one concise sentence. The renderer adds the final period to the name. |
 | `headline.source`, `headline.metric` | Use `GITHUB_API` with `runs` or `commits` to plot a public series. See below for a curated series. |
-| `stack.primary[]`, `stack.ai[]`, `stack.infrastructure[]` | Each tool appears once in the configuration. The header inserts Docker and Kubernetes from the infrastructure group after the first three primary marks. Both footer groups keep their configured order. |
+| `stack.primary[]`, `stack.ai[]`, `stack.infrastructure[]` | Each tool appears once. The header shows the primary tools. Both footer groups keep their configured order. |
 | `projects[].name`, `projects[].source`, `projects[].visibility` | The three named systems in display order. Keep `CONFIGURED` and `PRIVATE`. |
 | `projects[].focus`, `projects[].commit` | A short focus line and a documented commit timestamp in UTC. |
 | `projects[].languages[].name`, `projects[].languages[].percentage` | Positive source-size shares in tenths totaling exactly 100.0 for each system. |

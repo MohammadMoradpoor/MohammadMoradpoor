@@ -52,16 +52,13 @@ function artwork(name, size, t) {
   return { width: symbol * width, at: (cx, cy = 0) => group(cx, cy, svg, attrs) };
 }
 
-export function primaryMarks({ primary, infrastructure }, t, compact) {
-  // Repeat the two container tools in the strip without duplicating the
-  // configured inventory. Use visible widths, including Go's speed lines.
-  const containers = infrastructure.filter(name => name === 'Docker' || name === 'Kubernetes');
-  const tools = primary.toSpliced(3, 0, ...containers);
+export function primaryMarks({ primary }, t, compact) {
+  // The profile schema keeps primary and platform registry keys disjoint.
   const size = compact ? 35 : 40;
   const gap = compact ? 14 : 22;
   let left = 0;
-  return tools.map(name => {
-    const mark = artwork(name, name === 'Docker' ? size * 1.3 : size, t);
+  return primary.map(name => {
+    const mark = artwork(name, size, t);
     const svg = mark.at(left + mark.width / 2);
     left += mark.width + gap;
     return svg;

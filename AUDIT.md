@@ -2,7 +2,7 @@
 
 ## Bridge and telemetry rendering
 
-The [bridge](scripts/lib/horizon.mjs) projects both cable planes, tower faces and the deck from shared coordinates. The banks overlap the approaches. A continuous horizon, fading pier reflections and two smooth contours form the water. The [header](scripts/lib/toolchain-marks.mjs) repeats Docker and Kubernetes from the infrastructure group, using the classic blue whale in both locations. The [project curves](scripts/lib/charts.mjs) use the caption shares and retain the full measurements in SVG titles. The shorter “Active workflows” label keeps the snapshot date in its tooltip.
+The [bridge](scripts/lib/horizon.mjs) projects both cable planes, tower faces and the deck from shared coordinates. The banks overlap the approaches. A continuous horizon, fading pier reflections and two smooth contours form the water. The [header](scripts/lib/toolchain-marks.mjs) shows the five primary tools. Docker and Kubernetes appear only in the infrastructure group. The [project curves](scripts/lib/charts.mjs) use the caption shares and retain the full measurements in SVG titles. The shorter “Active workflows” label keeps the snapshot date in its tooltip.
 
 ## Previous continuous horizon revision
 
