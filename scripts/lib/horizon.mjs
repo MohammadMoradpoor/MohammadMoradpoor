@@ -12,13 +12,15 @@ const right = .79;
 // the span, its landings and the reflection centers use this transform.
 function bridgeFrame(compact) {
   const scale = compact ? .97 : .95;
-  // On the 1200-unit landscape, add 0.5% or 1% to the original 12-unit offset.
-  const offsetX = 12 + (compact ? 6 : 12);
+  // Halve the gap from the deck's intersection with the right bank to x=1200.
+  const shift = (compact ? 52.656 : 53.754) / 2;
+  const offsetX = (compact ? 18 : 24) + shift;
   const center = (project(far, 0, 0).x + project(near, 0, 0).x) / 2;
   const dx = round(offsetX + center * (1 - scale));
   const dy = round(horizonY * (1 - scale));
   return {
     transform: `translate(${dx} ${dy}) scale(${scale})`,
+    shoreX: x => round(x + shift),
     x: u => round(dx + scale * u),
     y: v => round(dy + scale * v),
   };
@@ -125,10 +127,11 @@ function bridge(c, compact, frame) {
 }
 
 function banks(c, frame) {
+  const { shoreX } = frame;
   const landing = (x, y) => `${frame.x(x)} ${frame.y(y)}`;
   return `<g data-scene="banks" fill="${c.bank}" stroke="url(#waterline)" stroke-width="1.35">
-    <path data-bank="left" d="M0 293C133 293 217 286 303 279S${landing(426, 252)} ${landing(483, 261)}S${landing(539, 293)} 617 293"/>
-    <path data-bank="right" d="M1052 293C1095 280 ${landing(1077, 210)} ${landing(1115, 170)}C${landing(1147, 136)} 1181 136 1201 130V293"/>
+    <path data-bank="left" d="M0 293C133 293 217 286 303 279S${landing(426, 252)} ${landing(483, 261)}S${landing(539, 293)} ${shoreX(617)} 293"/>
+    <path data-bank="right" d="M${shoreX(1052)} 293C${shoreX(1095)} 280 ${landing(1077, 210)} ${landing(1115, 170)}C${landing(1147, 136)} ${shoreX(1181)} 136 ${shoreX(1201)} 130V293"/>
   </g>`;
 }
 

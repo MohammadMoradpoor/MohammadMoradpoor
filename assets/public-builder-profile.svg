@@ -41,7 +41,7 @@
   <!-- landscape -->
   <g aria-hidden="true" data-scene="bosphorus" transform="scale(1)">
     <ellipse cx="890" cy="149" rx="598" ry="176" fill="url(#sky)"/>
-    <g data-scene="bridge" transform="translate(64.964 14.65) scale(0.95)" color="#617FA3" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round">
+    <g data-scene="bridge" transform="translate(91.841 14.65) scale(0.95)" color="#617FA3" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round">
     <g data-cables="1" fill="none" stroke="#617FA3" opacity="0.5">
     <path d="M540.505 261.838Q544.876 260.497 549.655 258.863Q554.435 257.229 559.68 255.258Q564.926 253.287 570.712 250.928Q576.497 248.569 582.91 245.758Q589.322 242.947 596.47 239.607Q603.618 236.266 611.634 232.301Q619.649 228.337 628.704 223.622Q637.755 218.911 648.062 213.295Q658.366 207.683 670.203 200.964Q682.035 194.249 695.774 186.163Q709.503 178.082 725.637 168.27" stroke-width="1.7"/>
       <path d="M549.655 258.863L549.655 260.416M559.68 255.258L559.68 258.858M570.712 250.928L570.712 257.143M582.91 245.758L582.91 255.247M596.47 239.607L596.47 253.14M611.634 232.301L611.634 250.783M628.704 223.622L628.704 248.13M648.062 213.295L648.062 245.121M670.203 200.964L670.203 241.68M695.774 186.163L695.774 237.706" stroke-width="1.15" opacity="0.4"/>
@@ -111,15 +111,15 @@
     </g>
   </g>
     <g data-scene="banks" fill="#EAF0F8" stroke="url(#waterline)" stroke-width="1.35">
-    <path data-bank="left" d="M0 293C133 293 217 286 303 279S469.664 254.05 523.814 262.6S577.014 293 617 293"/>
-    <path data-bank="right" d="M1052 293C1095 280 1088.114 214.15 1124.214 176.15C1154.614 143.85 1181 136 1201 130V293"/>
+    <path data-bank="left" d="M0 293C133 293 217 286 303 279S496.541 254.05 550.691 262.6S603.891 293 643.877 293"/>
+    <path data-bank="right" d="M1078.877 293C1121.877 280 1114.991 214.15 1151.091 176.15C1181.491 143.85 1207.877 136 1227.877 130V293"/>
   </g>
     <g data-scene="water" fill="none" transform="translate(0 293)">
     <path d="M0 0H1200V33H0Z" fill="url(#water)"/>
-    <path transform="translate(714.36 0) scale(0.559)"
-      d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/><path transform="translate(754.319 0) scale(0.559)"
-      d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/><path transform="translate(972.214 0) scale(1)"
-      d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/><path transform="translate(1026.844 0) scale(1)"
+    <path transform="translate(741.237 0) scale(0.559)"
+      d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/><path transform="translate(781.196 0) scale(0.559)"
+      d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/><path transform="translate(999.091 0) scale(1)"
+      d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/><path transform="translate(1053.721 0) scale(1)"
       d="M-15 0C-14 5 -4 6 -8 11S-9 19 -3 26H8C2 20 0 16 6 12S13 6 15 0Z" fill="url(#reflection)"/>
     <path d="M0 0C120 5 197 -1 332 2S518 0 617 0C665 0 683 1 738 0S816 4 876 2S936 -1 967 0S1015 0 1052 0S1144 5 1200 1"
       stroke="url(#waterline)" stroke-width="1.25"/>

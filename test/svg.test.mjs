@@ -203,8 +203,8 @@ for (const compact of [false, true]) {
       assert.ok(aligned(left[0], right.at(-1)));
       if (!side) {
         const midpoint = (span[0][0] + span.at(-1)[0]) / 2;
-        const shift = dx + scale * midpoint - (midpoint + 12);
-        assert.ok(Math.abs(shift - (compact ? 6 : 12)) < .001);
+        const offset = dx + scale * midpoint - midpoint;
+        assert.ok(Math.abs(offset - (compact ? 44.328 : 50.877)) < .001);
         assert.ok(aligned(start, left[0]));
       }
       const count = (paths[1].length + paths[3].length + paths[5].length) / 2;
@@ -264,7 +264,7 @@ for (const compact of [false, true]) {
       const paper = Buffer.from(palette.paper.slice(1) + 'FF', 'hex');
       // Both approach ends must disappear into the hills, including at half scale.
       const bank = Buffer.from(palette.skyline.bank.slice(1) + 'FF', 'hex');
-      for (const [x, y] of [[compact ? 512 : 524, 270], [1190, 146]]) {
+      for (const [x, y] of [[compact ? 538 : 550, 270], [1190, 154]]) {
         const offset = compact ? width * (100 + y / 2) + x / 2 : width * y + x;
         assert.ok(pixels.subarray(offset * 4, offset * 4 + 4).equals(bank), `${theme} exposed approach at ${x}`);
       }
