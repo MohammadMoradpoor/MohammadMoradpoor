@@ -234,7 +234,7 @@ for (const compact of [false, true]) {
       const output = renderProfileSvg(card, { compact, theme });
       const scene = output.split('<!-- landscape -->')[1].split('<!-- /landscape -->')[0];
       assert.match(scene, /data-scene="bridge"/);
-      assert.match(scene, /data-scene="gulls"/);
+      assert.doesNotMatch(scene, /gull|bird/i);
       assert.match(scene, /data-scene="water" fill="none"/);
       assert.match(scene, /d="M0 0H1200" stroke="url\(#waterline\)"/);
       assert.doesNotMatch(scene, /<circle|moon|crescent|halo|silhouette|human|person|data-scene="shore"|<mask|<pattern|stroke-dasharray/i);

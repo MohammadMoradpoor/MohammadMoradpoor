@@ -1,4 +1,4 @@
-import { group, round } from './svg.mjs';
+import { round } from './svg.mjs';
 
 const horizonY = 293;
 const road = 111;
@@ -34,8 +34,10 @@ function solid(z, center, bottom, top, halfDepth, halfWidth, taper = 1) {
   }
   const [a, b, c, d] = corners(bottom, 1);
   const [e, f, g] = corners(top, taper);
+  // Keep the tower faces opaque where cables and the deck pass behind them.
+  const light = top > road ? 'towerLight' : 'litSteel';
   const underside = bottom > 0 ? `<path d="${line(a, b, c, d)}Z" fill="url(#underside)"/>` : '';
-  return `${underside}<path d="${line(a, e, f, b)}Z" fill="url(#litSteel)"/>
+  return `${underside}<path d="${line(a, e, f, b)}Z" fill="url(#${light})"/>
     <path d="${line(b, f, g, c)}Z" fill="url(#steel)"/>
     <path d="${line(b, f, g)}" fill="none" stroke="currentColor"/>`;
 }
@@ -46,7 +48,7 @@ function tower(z, across) {
   return `<g data-tower="${z === far ? 'far' : 'near'}">
     ${solid(z, across, 0, saddle + 1, .008, .092, .7)}
     ${solid(z, across, 0, 8, .012, .135)}
-    ${beams}</g>`;
+    ${beams && `<g stroke-opacity=".45">${beams}</g>`}</g>`;
 }
 
 function cables(across, compact, c) {
@@ -70,9 +72,9 @@ function cables(across, compact, c) {
       a = b;
     }
     return `<path d="${curve}" stroke-width="${compact ? 2.7 : 1.85}"/>
-      <path d="${hangers}" stroke-width="${compact ? 1.9 : 1.15}" opacity=".58"/>`;
+      <path d="${hangers}" stroke-width="${compact ? 1.9 : 1.15}" opacity="${across ? .4 : .52}"/>`;
   }
-  return `<g data-cables="${across}" fill="none" stroke="${across ? c.wire : c.rim}" opacity="${across ? .62 : .95}">
+  return `<g data-cables="${across}" fill="none" stroke="${across ? c.wire : c.rim}" opacity="${across ? .52 : .83}">
     ${span(left, far, road, saddle, 17, 14)}
     ${span(far, near, saddle, saddle, 92, 20)}
     ${span(near, right, saddle, road, 17, 8)}
@@ -88,14 +90,17 @@ function deck(c, compact) {
   return `<g data-deck="span">
     <path data-deck="underside" d="${line(...bottom, rear[1], rear[0])}Z" fill="url(#underside)"/>
     <path data-deck="edge" d="${line(...top, bottom[1], bottom[0])}Z" fill="url(#steel)"/>
-    <path d="${line(...rear)}" stroke="${c.wire}" opacity=".46"/>
-    <path d="${line(...bottom)}" stroke="${c.wire}" stroke-width="${compact ? 1.6 : 1}"/>
-    <path d="${line(...top)}" stroke="${c.rim}" stroke-width="${compact ? 2.7 : 1.8}"/>
+    <path d="${line(...rear)}" stroke="${c.wire}" opacity=".38"/>
+    <path d="${line(...bottom)}" stroke="${c.wire}" stroke-width="${compact ? 1.6 : 1}" opacity=".65"/>
+    <path d="${line(...top)}" stroke="${c.rim}" stroke-width="${compact ? 2.7 : 1.8}" opacity=".86"/>
   </g>`;
 }
 
 function bridge(c, compact) {
   return `<g data-scene="bridge" color="${c.rim}" stroke-width="${compact ? 1.55 : .9}" stroke-linecap="round" stroke-linejoin="round">
+    <defs><linearGradient id="towerLight" y1="-.18" x2="0" y2="1">
+      <stop stop-color="${c.rim}"/><stop offset="1" stop-color="${c.steel}"/>
+    </linearGradient></defs>
     ${cables(1, compact, c)}
     ${tower(far, 1)}${tower(near, 1)}
     ${solid(left, .5, 20, road, .035, .54)}
@@ -128,8 +133,6 @@ function water(compact) {
     </g>
   </g>`;
 }
-
-const gull = '<path d="M-25 -10Q-9 -7 0 3Q8 -6 24 -8Q10 -3 3 7L8 9Q1 12 -9 8L-3 6Q-10 -3 -25 -10Z"/>';
 
 export function horizon(compact, theme) {
   const c = theme.skyline;
@@ -171,9 +174,5 @@ export function horizon(compact, theme) {
     ${bridge(c, compact)}
     ${banks(c)}
     ${water(compact)}
-    <g fill="${theme.blue}" data-scene="gulls">
-      ${group(880, 75, gull)}
-      <g transform="translate(836 116) scale(.78) rotate(18)">${gull}</g>
-    </g>
   </g><!-- /landscape -->`;
 }
